@@ -50,6 +50,7 @@ jobs:
         if: always()
         shell: pwsh
         run: |
+          (New-Object -ComObject Shell.Application).MinimizeAll()
           app/GlassWidgets.exe --smoke pictures/desktop 30 | Out-Host
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4

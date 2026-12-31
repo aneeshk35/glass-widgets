@@ -26,8 +26,9 @@ internal sealed class MainWindow : Window
     {
         _manager = manager;
         Title = "Glass Widgets";
-        Width = 1020;
-        Height = 740;
+        // No bigger than a small screen has room for.
+        Width = Math.Min(1020, SystemParameters.WorkArea.Width - 24);
+        Height = Math.Min(740, SystemParameters.WorkArea.Height - 24);
         MinWidth = 720;
         MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -178,6 +179,7 @@ internal sealed class WidgetsPage : StackPanel
         _m = m;
         var search = O.Field($"Search {FeatureRegistry.InOrder.Count()} widgets", onChange: t => { _search = t; Fill(); });
         search.Width = 230;
+        search.HorizontalAlignment = HorizontalAlignment.Left;
         Children.Add(MainWindow.Framed("Widgets", "Choose what sits on your desktop. Drag a widget there to move it.", W.Split(search, _tools), _filters, _count, _list));
         Loaded += (_, _) => { m.Changed += Changed; };
         Unloaded += (_, _) => { m.Changed -= Changed; };

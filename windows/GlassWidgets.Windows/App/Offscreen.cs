@@ -80,10 +80,10 @@ internal static class Offscreen
         png.Save(s);
     }
 
-    /// <summary>Gives a drawing a window to belong to, far off any screen, so Loaded runs like in the real app.</summary>
+    /// <summary>Gives a drawing a window to belong to, far off any screen, so Loaded runs like in the real app. On a canvas, so it can be taller than the screen.</summary>
     public static Window Host(FrameworkElement e)
     {
-        var w = new Window { Content = e, WindowStyle = WindowStyle.None, ShowInTaskbar = false, ShowActivated = false, Left = -20000, Top = -20000, SizeToContent = SizeToContent.WidthAndHeight, WindowStartupLocation = WindowStartupLocation.Manual };
+        var w = new Window { Content = new Canvas { Children = { e } }, Width = 200, Height = 200, WindowStyle = WindowStyle.None, ShowInTaskbar = false, ShowActivated = false, Left = -20000, Top = -20000, WindowStartupLocation = WindowStartupLocation.Manual };
         w.Show();
         return w;
     }

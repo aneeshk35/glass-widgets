@@ -5,10 +5,10 @@ using System.Windows.Media;
 
 namespace GlassWidgets.Windows;
 
-/// <summary>Icons by name, from the icon font that comes with Windows (Fluent on 11, MDL2 on 10; same codes).</summary>
+/// <summary>Icons by name, from the icon font that comes with Windows (Fluent on 11, MDL2 on 10; same codes), and two from its symbol font.</summary>
 internal static class Icons
 {
-    public static readonly FontFamily Family = new("Segoe Fluent Icons, Segoe MDL2 Assets");
+    public static readonly FontFamily Family = new("Segoe Fluent Icons, Segoe MDL2 Assets, Segoe UI Symbol");
 
     public static readonly Dictionary<string, char> Codes = new()
     {
@@ -29,8 +29,8 @@ internal static class Icons
         ["upload"] = '\uE898', ["eye"] = '\uE890', ["sync"] = '\uE895', ["question"] = '\uE897', ["switch"] = '\uE8AB', ["stopwatch"] = '\uE916', ["code"] = '\uE943',
         ["bolt"] = '\uE945', ["info"] = '\uE946', ["chip"] = '\uE950', ["health"] = '\uE95E', ["network"] = '\uE968', ["mouse"] = '\uE962', ["chart"] = '\uE9D2',
         ["pulse"] = '\uE9D9', ["shield"] = '\uEA18', ["puzzle"] = '\uEA86', ["bell"] = '\uEA8F', ["robot"] = '\uE99A', ["bug"] = '\uEBE8', ["gauge"] = '\uEC4A',
-        ["tools"] = '\uEC7A', ["disk"] = '\uEDA2', ["server"] = '\uE977', ["checklist"] = '\uE9D5', ["eyedropper"] = '\uEF3C', ["branch"] = '\uE8AB', ["rocket"] = '\uF3E9',
-        ["database"] = '\uE964', ["signedOut"] = '\uE8F8', ["rain"] = '\uE9C4', ["snow"] = '\uE9C8', ["cloudy"] = '\uE9BF', ["dot"] = '\uE915', ["circle"] = '\uEA3A',
+        ["tools"] = '\uEC7A', ["disk"] = '\uEDA2', ["server"] = '\uE977', ["checklist"] = '\uE9D5', ["eyedropper"] = '\uEF3C', ["branch"] = '\uE8AB', ["rocket"] = '\uE724',
+        ["database"] = '\uE964', ["signedOut"] = '\uE8F8', ["rain"] = '\u2602', ["snow"] = '\u2744', ["cloudy"] = '\uE753', ["dot"] = '\uE915', ["circle"] = '\uEA3A',
     };
 
     /// <summary>The icon each widget wears in its header, on its card and in the menus.</summary>

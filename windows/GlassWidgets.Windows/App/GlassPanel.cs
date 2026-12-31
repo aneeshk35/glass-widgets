@@ -20,8 +20,9 @@ internal sealed class GlassPanel : Grid
         Height = height + Edge * 2;
         _glass = new Border
         {
-            Margin = new Thickness(Edge + 4), CornerRadius = new CornerRadius(22), CacheMode = new BitmapCache(),
-            Effect = new BlurEffect { Radius = 24, KernelType = KernelType.Gaussian, RenderingBias = RenderingBias.Quality },
+            // Bigger than the rim, so the glass is solid up to it and fades outside.
+            Margin = new Thickness(Edge - 10), CornerRadius = new CornerRadius(34), CacheMode = new BitmapCache(),
+            Effect = new BlurEffect { Radius = 22, KernelType = KernelType.Gaussian, RenderingBias = RenderingBias.Quality },
         };
         Children.Add(_glass);
         // Brighter at the top left, like light catching glass.
