@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>app.glasswidgets.mac</string>
+    <key>CFBundleName</key>
+    <string>Glass Widgets</string>
+    <key>CFBundleDisplayName</key>
+    <string>Glass Widgets</string>
+    <key>CFBundleExecutable</key>
+    <string>GlassWidgets</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Glass Widgets finds and connects to your other computers and servers on this network to share your clipboard, files and system status.</string>
+    <key>NSDownloadsFolderUsageDescription</key>
+    <string>Files sent from your other computers are saved to Downloads/Glass Widgets.</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Glass Widgets shows what's playing in Music and Spotify with play, pause and skip, and runs the Shortcuts you put on buttons.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key>
+    <string>Next Meeting counts down to your next call and joins it in one click. Schoolwork can show due dates from your class calendars. Your calendar stays on this Mac.</string>
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>The Reminders widget lists today's reminders and lets you tick them off.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>The Weather widget uses your location to show the weather where you are. You can type a city instead.</string>
+    <key>NSLocationUsageDescription</key>
+    <string>The Weather widget uses your location to show the weather where you are. You can type a city instead.</string>
+    <key>NSDesktopFolderUsageDescription</key>
+    <string>The Screenshot Tray shows screenshots saved to your Desktop, and the code widgets look at projects you keep there.</string>
+    <key>NSDocumentsFolderUsageDescription</key>
+    <string>The code widgets look at projects you keep in Documents.</string>
+</dict>
+</plist>

@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "Glass Widgets Connector",
+  "version": "0.3.1",
+  "description": "Shows the Glass Widgets Mac app when ChatGPT, Claude, Gemini or Grok is writing a reply or has hit a usage limit. Your chats are never sent anywhere.",
+  "permissions": ["downloads"],
+  "host_permissions": [
+    "http://127.0.0.1:47811/*",
+    "http://127.0.0.1:47814/*",
+    "http://127.0.0.1:47815/*",
+    "http://127.0.0.1:47816/*",
+    "http://127.0.0.1:47817/*",
+    "http://127.0.0.1:47818/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://claude.ai/*",
+        "https://gemini.google.com/*",
+        "https://grok.com/*",
+        "https://x.com/i/grok*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

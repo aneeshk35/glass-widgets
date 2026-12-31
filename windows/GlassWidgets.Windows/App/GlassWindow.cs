@@ -1,0 +1,128 @@
+using System;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+
+namespace GlassWidgets.Windows;
+
+/// <summary>
+/// One widget on the desktop: a borderless window under all normal windows, hidden from Alt+Tab and the taskbar,
+/// and draggable. Position and size are in WPF's units (1/96 inch), including the soft edge.
+/// </summary>
+internal sealed class GlassWindow : Window
+{
+    private readonly GlassPanel _glass;
+    public Feature Feature { get; }
+    public bool Simple { get; }
+    public IntPtr Handle { get; private set; }
+    public UIElement? Glance => _glass.Holder.Child;
+
+    /// <summary>The widget itself, without the soft edge.</summary>
+    public Box Frame => new(Left + GlassPanel.Edge, Top + GlassPanel.Edge, Width - GlassPanel.Edge * 2, Height - GlassPanel.Edge * 2);
+    public void MoveTo(double x, double y) { Left = x - GlassPanel.Edge; Top = y - GlassPanel.Edge; }
+
+    public GlassWindow(Feature feature, bool simple, double tint)
+    {
+        Feature = feature;
+        Simple = simple;
+        Title = feature.Spec.Title;
+        WindowStyle = WindowStyle.None;
+        AllowsTransparency = true;
+        Background = Brushes.Transparent;
+        ShowInTaskbar = false;
+        ShowActivated = false;
+        ResizeMode = ResizeMode.NoResize;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        UseLayoutRounding = true;
+        var columns = simple ? 1 : feature.Spec.Columns;
+        _glass = new GlassPanel(columns * DesktopGrid.Step - DesktopGrid.Gap, DesktopGrid.Unit, simple, tint);
+        Width = _glass.Width;
+        Height = _glass.Height;
+        _glass.Holder.Child = simple ? feature.Simple(false) : feature.Detailed(false);
+        Content = _glass;
+        SourceInitialized += (_, _) => PinToDesktop();
+        MouseLeftButtonDown += OnPress;
+        PreviewMouseDown += (_, e) => { if (FindField(e.OriginalSource) != null) AllowTyping(true); };
+        Deactivated += (_, _) => AllowTyping(false);
+        ContextMenu = new ContextMenu();
+        ContextMenuOpening += (_, _) => WidgetManager.Current?.FillMenu(this);
+    }
+
+    public void SetTint(double tint) => _glass.SetTint(tint);
+
+    private static TextBox? FindField(object source)
+    {
+        for (var d = source as DependencyObject; d is Visual; d = VisualTreeHelper.GetParent(d)) if (d is TextBox t) return t;
+        return null;
+    }
+
+    private void OnPress(object sender, MouseButtonEventArgs e)
+    {
+        if (e.Handled) return;
+        var m = WidgetManager.Current;
+        var (left, top) = (Left, Top);
+        if (m is { Settings.Locked: false })
+        {
+            try { DragMove(); } catch (InvalidOperationException) { }
+        }
+        if (Math.Abs(Left - left) > 2 || Math.Abs(Top - top) > 2) m?.Settle(this);
+        else { (Left, Top) = (left, top); if (Simple) m?.TogglePeek(this); }
+    }
+
+    // ---- Under everything else
+
+    /// <summary>While the desktop itself is in front (Win+D), widgets have to sit on top of it or they'd vanish behind it.</summary>
+    public bool OverDesktop
+    {
+        get => _overDesktop;
+        set
+        {
+            if (_overDesktop == value || Handle == IntPtr.Zero) return;
+            _overDesktop = value;
+            const uint keep = Native.SWP_NOSIZE | Native.SWP_NOMOVE | Native.SWP_NOACTIVATE;
+            if (value) Native.SetWindowPos(Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, keep);
+            else
+            {
+                Native.SetWindowPos(Handle, Native.HWND_NOTOPMOST, 0, 0, 0, 0, keep);
+                Native.SetWindowPos(Handle, Native.HWND_BOTTOM, 0, 0, 0, 0, keep);
+            }
+        }
+    }
+    private bool _overDesktop;
+
+    private void PinToDesktop()
+    {
+        Handle = new WindowInteropHelper(this).Handle;
+        AllowTyping(false);
+        HwndSource.FromHwnd(Handle)?.AddHook(OnMessage);
+        Native.SetWindowPos(Handle, Native.HWND_BOTTOM, 0, 0, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOMOVE | Native.SWP_NOACTIVATE);
+    }
+
+    /// <summary>Widgets never take the keyboard, except while someone types in one of their fields.</summary>
+    private void AllowTyping(bool on)
+    {
+        if (Handle == IntPtr.Zero) return;
+        var ex = Native.GetWindowLongPtr(Handle, Native.GWL_EXSTYLE).ToInt64() | Native.WS_EX_TOOLWINDOW;
+        ex = on ? ex & ~(long)Native.WS_EX_NOACTIVATE : ex | Native.WS_EX_NOACTIVATE;
+        Native.SetWindowLongPtr(Handle, Native.GWL_EXSTYLE, new IntPtr(ex));
+        if (on) Activate();
+    }
+
+    private IntPtr OnMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        // Whenever Windows tries to raise the widget, send it back to the bottom of the stack.
+        if (msg == Native.WM_WINDOWPOSCHANGING && !_overDesktop)
+        {
+            var pos = System.Runtime.InteropServices.Marshal.PtrToStructure<Native.WINDOWPOS>(lParam);
+            if (pos.hwndInsertAfter != Native.HWND_NOTOPMOST)
+            {
+                pos.hwndInsertAfter = Native.HWND_BOTTOM;
+                pos.flags &= ~Native.SWP_NOZORDER;
+                System.Runtime.InteropServices.Marshal.StructureToPtr(pos, lParam, false);
+            }
+        }
+        return IntPtr.Zero;
+    }
+}

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- 19041 is Windows 10 version 2004; the Windows version in the name gives access to the media player controls. -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- Lets the project build on macOS/Linux too (CI, or checking it compiles); it only runs on Windows. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>GlassWidgets</AssemblyName>
+    <RootNamespace>GlassWidgets.Windows</RootNamespace>
+    <ApplicationIcon>App\AppIcon.ico</ApplicationIcon>
+    <ApplicationManifest>App\app.manifest</ApplicationManifest>
+    <Version>0.2.0</Version>
+    <Product>Glass Widgets</Product>
+    <Company>Glass Widgets</Company>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\GlassLink.Core\GlassLink.Core.csproj" />
+    <ProjectReference Include="..\GlassWidgets.Core\GlassWidgets.Core.csproj" />
+    <!-- Sign-in pages for AI limits and Schoolwork, shown by the Edge engine that comes with Windows. -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
+  </ItemGroup>
+</Project>
