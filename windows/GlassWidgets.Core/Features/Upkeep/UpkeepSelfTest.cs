@@ -62,6 +62,7 @@ public sealed class UpkeepSelfTest : SelfTest
         Equal(Cli.Argument(" fix it now\n"), "fix it now", "a normal prompt is unchanged");
         Equal(Cli.TerminalArgument("say \"hi there\" (\"ok\")"), "say \u201Chi there\u201D (\u201Cok\u201D)", "straight quotes can't end the argument");
         Equal(Cli.TerminalArgument(@"look in C:\code\"), @"look in C:\code\ ", "a backslash at the end can't either");
+        Check(!Cli.TerminalArgument("wrap \u201Aa\u2018 and \u201Bb").Any(c => c is '\u201A' or '\u201B'), "nor the low and reversed quotes that PowerShell also ends a text with");
         Check(!Cli.TerminalArgument("a\" --dangerously-skip-permissions \"b").Contains('"'), "no quotes are left");
         Equal(Cli.PermissionArguments("bypassPermissions"), ["--permission-mode", "default"], "skipping checks is turned back");
         Check(Cli.PermissionArguments("acceptEdits").Length == 0 && Cli.PermissionArguments(null).Length == 0, "other modes add nothing");
@@ -114,6 +115,11 @@ public sealed class UpkeepSelfTest : SelfTest
 
     private void Heads()
     {
+        // JavaScript cuts text in the middle of an emoji. The rest of the log still counts.
+        const string half = """{"type":"user","cwd":"C:\\x\\a.b","timestamp":"2026-12-27T14:59:00Z","message":{"content":"half \ud83d"}}""";
+        Equal(SessionIndex.ClaudeHead(Lines(half, """{"type":"user","cwd":"C:\\x\\a.b","message":{"content":"Fix the cart"}}""")).Prompt, "Fix the cart", "a line with half an emoji is passed over");
+        Equal(SessionIndex.ClaudeTail(Lines("""{"type":"custom-title","customTitle":"Cart"}""", """{"type":"ai-title","aiTitle":"x \ud83d"}""")).Title, "Cart", "nor does it hide the title");
+        Check(LiveAgents.ParseClaude(Lines(half)).State != null, "nor the session's state");
         var head = SessionIndex.ClaudeHead(Lines("""{"type":"mode","mode":"default"}""", """{"type":"user","isMeta":true,"cwd":"C:\\x\\a.b","message":{"content":"meta"}}""",
             """{"type":"user","cwd":"C:\\x\\a.b","message":{"content":"<command-name>/clear</command-name>"}}""",
             """{"type":"user","cwd":"C:\\x\\a.b","message":{"content":[{"type":"text","text":"<system-reminder>x</system-reminder>"},{"type":"text","text":"\nFix the **login**\nplease"}]}}"""));
@@ -387,6 +393,8 @@ public sealed class UpkeepSelfTest : SelfTest
         Check(AgentHook.Install(file, script).Failed == AgentHook.Failure.NotValid && File.ReadAllText(file) == "{ // mine\n}", "leaves a file it can't read well alone");
         var fresh = Path.Combine(_dir, "new", "settings.json");
         Check(AgentHook.Install(fresh, script) is { Failed: null, Backup: null } && AgentHook.IsInstalled(fresh, command), "makes the file when there's none");
+        File.Delete(fresh);
+        Check(AgentHook.Install(fresh, script) is { Failed: null, Backup: null } && AgentHook.IsInstalled(fresh, command), "also in a folder that's already there");
         var link = Path.Combine(_dir, "cfg", "linked.json");
         try { File.CreateSymbolicLink(link, fresh); } catch (IOException) { link = null; }   // Windows needs a setting for links
         if (link != null) Check(AgentHook.Uninstall(HookEdit.Added.Hooks, link, script).Failed == null && new FileInfo(link).LinkTarget != null && !AgentHook.IsInstalled(fresh, command), "writes through a link");
@@ -558,6 +566,9 @@ public sealed class UpkeepSelfTest : SelfTest
         Equal(new PromptQueueStore(false, Run, "claude", trust).Items.Count, q.Items.Count, "the queue is kept");
         q.ClearFinished();
         Equal(q.Items.Count, 2, "finished ones can be cleared");
+        q.Begin();
+        q.StopNow();
+        Check(await Until(5, () => q.Running == null) && !q.Stopping, "stopping one that hasn't started yet doesn't wait for the next");
     }
 
     /// <summary>A PC of made-up processes, which notes what was done to it.</summary>

@@ -50,8 +50,7 @@ public static class Net
                 if ((int)response.StatusCode is 301 or 302 or 303 or 307 or 308 && response.Headers.Location is { } to)
                 {
                     var next = to.IsAbsoluteUri ? to : new Uri(uri, to);
-                    var same = next.Host == uri.Host && next.Scheme == uri.Scheme && next.Port == uri.Port;
-                    if (method is "GET" or "HEAD" && Allowed(next) && (same || headers is not { Count: > 0 })) { uri = next; continue; }
+                    if (method is "GET" or "HEAD" && MayFollow(uri, next, headers is { Count: > 0 })) { uri = next; continue; }
                 }
                 var data = await Read(response, limit, stop.Token);
                 if (data == null) return null;
@@ -61,8 +60,12 @@ public static class Net
             }
             return null;
         }
-        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException or InvalidOperationException or FormatException) { return null; }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException or InvalidDataException or InvalidOperationException or FormatException) { return null; }
     }
+
+    /// <summary>A redirect keeps to the same server when there are headers, and never leads from the web to a program on this PC.</summary>
+    internal static bool MayFollow(Uri from, Uri to, bool headers) =>
+        Allowed(to) && ((to.Host == from.Host && to.Scheme == from.Scheme && to.Port == from.Port) || (!headers && to.Scheme == "https"));
 
     private static bool Allowed(Uri u) => u.UserInfo.Length == 0 && (u.Scheme == "https" || (u.Scheme == "http" && u.Host is "127.0.0.1" or "localhost" or "[::1]"));
 
@@ -85,6 +88,8 @@ public static class J
 {
     public static JsonElement Parse(ReadOnlySpan<byte> data)
     {
+        // Windows PowerShell and older editors put this mark at the start of UTF-8 files.
+        if (data.StartsWith("\uFEFF"u8)) data = data[3..];
         try { var r = new Utf8JsonReader(data, new JsonReaderOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip }); return JsonElement.ParseValue(ref r); }
         catch (Exception e) when (e is JsonException or InvalidOperationException) { return default; }
     }
@@ -103,7 +108,10 @@ public static class J
         public bool Exists => e.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null);
         public bool IsArray => e.ValueKind == JsonValueKind.Array;
         public bool IsObject => e.ValueKind == JsonValueKind.Object;
+        /// <summary>The one that can throw (InvalidOperationException): JavaScript programs cut text in the middle of an emoji, and .NET won't read half of one.</summary>
         public string? Str => e.ValueKind == JsonValueKind.String ? e.GetString() : null;
+        /// <summary>The same, but text that can't be read counts as missing. For chat logs, where one bad line mustn't hide the rest.</summary>
+        public string? Words { get { try { return e.Str; } catch (InvalidOperationException) { return null; } } }
         public double? Num => e.ValueKind == JsonValueKind.Number && e.TryGetDouble(out var d) ? d : null;
         public long? Int => e.ValueKind != JsonValueKind.Number ? null : e.TryGetInt64(out var l) ? l : e.TryGetDouble(out var d) && Math.Abs(d) < 9e18 ? (long)d : null;
         public bool? Bool => e.ValueKind switch { JsonValueKind.True => true, JsonValueKind.False => false, _ => null };

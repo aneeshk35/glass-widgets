@@ -136,7 +136,9 @@ public sealed class AISpendStore : WidgetStore
     public override Glance Glance(DateTime now)
     {
         var icon = new Art.Icon("card");
-        if (Now is not { } s) return new("", Problem switch { Trouble.None => "adding it up", Trouble.NothingHere => "no agent work here", _ => "couldn't read the logs" }, Art: icon);
+        var state = Problem switch { Trouble.None => "adding it up", Trouble.NothingHere => "no agent work here", _ => "couldn't read the logs" };
+        // What was counted before the trouble may be from another day.
+        if (Now is not { } s || Problem != Trouble.None) return new("", state, Art: icon);
         if (s.Today == 0) return new("", s.Gaps == null ? "nothing yet today" : "no price for today", Art: icon);
         return new(Format.Money(s.Today), "today at API prices", Art: s.Filling ? null : new Art.Bars([.. s.Days.Select(d => d.Cost)]));
     }

@@ -369,6 +369,16 @@ public sealed class LocalCodeGitSelfTest : SelfTest
             Equal(await Kept("logs/a/train.jsonl"), "own files in logs", "logs are kept");
             Equal(await Kept("node_modules/.env.local"), "has its own .env.local", "keys in a folder that's made again");
             Equal(await Kept(".env.local"), "has its own .env.local", "keys are kept");
+            foreach (var mark in new[] { "skip-worktree", "assume-unchanged" })
+            {
+                await Do("w same", "update-index", "--" + mark, ".gitignore");
+                Equal(await Worktrees.OnlyHere(git, In("w same"), In("shop")), null, $"{mark} on a file that's the same in the main folder");
+                File.AppendAllText(In("w same/.gitignore"), "mine/\n");
+                Check(await git.Ask(In("w same"), ["status", "--porcelain"]) is { Ok: true, Out: "" }, "git says nothing about it");
+                Equal(await Worktrees.OnlyHere(git, In("w same"), In("shop")), "has its own .gitignore", $"a change hidden by {mark}");
+                await Do("w same", "update-index", "--no-" + mark, ".gitignore");
+                await Do("w same", "checkout", "--", ".gitignore");
+            }
 
             WorktreeRow Row(string name) { var t = Tree(name); return new(t.Path, "shop", repo.Main, gitDir!, name, t.Branch, t.Head, false, false, Verdict.Go("")); }
             Task<string?> Remove(string name, Presence? who = null, Func<string, string?>? unlink = null) => Worktrees.Remove(git, Row(name), access, () => who ?? Presence.Nobody, unlink ?? (_ => null));

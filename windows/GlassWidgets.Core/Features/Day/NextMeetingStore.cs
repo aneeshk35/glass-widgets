@@ -73,7 +73,9 @@ public sealed class NextMeetingStore : WidgetStore
         DaySystem.Watch();
         Secrets.Changed += RefreshNow;
         DaySystem.ClockChanged += RefreshNow;
-        // The two days ahead have moved on while it was covered.
+        // The countdown stood still while it was covered, and reading a calendar can take a while.
+        Publish(() => { });
+        // The two days ahead have moved on too.
         RefreshNow();
     }
 

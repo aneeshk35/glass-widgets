@@ -229,6 +229,8 @@ internal sealed class OpsSelfTest : SelfTest
         var s = new NextTicketStore(false);
         s.Show([], 0);
         Equal(s.Glance(Now).Caption, "nothing assigned", "ticket glance: none");
+        s.Show([], 0, partial: true);
+        Equal(s.Glance(Now).Caption, "none seen, some hidden", "ticket glance: GitHub hid some");
         s.Show([], 0, new(OpsKind.Offline, "Linear"));
         Equal(s.Glance(Now).Caption, "Linear unchecked", "ticket glance: one source didn't answer");
         s.Show([l.Tickets[0]], 1);
@@ -272,6 +274,8 @@ internal sealed class OpsSelfTest : SelfTest
         Check(bare?.Names["y"] == "empty" && bare?.List.Count == 1 && bare.Value.List.SequenceEqual(paged!.Value.List), "projects: both shapes");
         Equal(bare?.List[0].Url, "https://landing.vercel.app", "projects: link");
         Check(DeployBoardStore.Projects(J.Parse("{}")) == null, "projects: bad reply");
+        var joined = DeployBoardStore.Joined(Parse([One("z", "CANCELED", t + 9), One("q", "CANCELED", t + 8), One("r", "ERROR", t + 7)])!, [bare!.Value.List[0], bare.Value.List[0] with { Id = "r" }]);
+        Equal(joined.Select(d => $"{d.Id} {d.Phase}").Order().ToArray(), ["q Canceled", "r Failed", "z Live"], "deploy: cancelled ones don't hide what's live");
         static string Settled(int hidden, params string[] states) => DeployBoardStore.Settled(Parse([.. states.Select((s, i) => One($"p{i}", s, t))])!, hidden);
         Equal((string[])[Settled(0, "READY", "READY"), Settled(0, "READY"), Settled(1, "READY", "READY"), Settled(0, "READY", "CANCELED"), Settled(0, "CANCELED")],
             ["all deployed", "deployed", "deployed, 1 hidden", "1 live, 1 canceled", "deploy canceled"], "deploy: all deployed only when they are");

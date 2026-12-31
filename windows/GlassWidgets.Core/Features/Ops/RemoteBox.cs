@@ -70,9 +70,8 @@ public sealed class RemoteBoxStore : WidgetStore
     {
         HashSet<string> clicked;
         lock (_gate) { clicked = [.. _clicked]; _clicked.Clear(); }
-        // A little early is fine: the timer isn't exact.
-        var soon = DateTime.UtcNow.AddSeconds(4);
-        await Task.WhenAll(Hosts.Where(h => BoxOf(h).NextTry <= soon).Select(async host =>
+        var now = DateTime.UtcNow;
+        await Task.WhenAll(Hosts.Where(h => IsDue(BoxOf(h), clicked.Contains(h), now)).Select(async host =>
         {
             RemoteAnswer answer;
             try { answer = await RemoteSsh.Read(host, clicked.Contains(host)); }
@@ -80,6 +79,10 @@ public sealed class RemoteBoxStore : WidgetStore
             Publish(() => Apply(host, answer, DateTime.UtcNow));
         }));
     }
+
+    /// <summary>A click always counts: a check that was still under way may have put off the next one since. A little early
+    /// is fine, as the timer isn't exact.</summary>
+    internal static bool IsDue(RemoteBox box, bool clicked, DateTime now) => clicked || box.NextTry <= now.AddSeconds(4);
 
     internal void Apply(string host, RemoteAnswer answer, DateTime now)
     {

@@ -15,7 +15,7 @@ public sealed class IcsCalendar
 
     /// <summary>What the calendar calls itself, or null. In a Google calendar it's often the owner's address.</summary>
     public string? Name { get; private set; }
-    /// <summary>Repeating events left out because their rule is one this can't work out.</summary>
+    /// <summary>Repeating events left out because their rule is one this can't work out, or takes far too much work.</summary>
     public int Unreadable { get; private set; }
 
     private readonly DateTime _from, _to;
@@ -23,6 +23,8 @@ public sealed class IcsCalendar
     private readonly List<Entry> _entries = [];
     private readonly Dictionary<string, IcsZone> _written = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, IcsZone> _zones = new(StringComparer.OrdinalIgnoreCase);
+    private readonly IcsBudget _zoneWork = new(1_000_000);
+    private bool _cutShort;
 
     private sealed class Entry
     {
@@ -37,7 +39,7 @@ public sealed class IcsCalendar
         public bool Cancelled, Declined;
         public MeetingLink? Link;
         // Only while it's read
-        public string? Location, Notes;
+        public string? Location, Notes, Html;
         public List<string> Links = [];
 
         public bool Off => Cancelled || Declined;
@@ -148,7 +150,7 @@ public sealed class IcsCalendar
                 if (kind is "VEVENT" or "VTIMEZONE" or "VCALENDAR") while (inside.Count > 0 && inside.Peek() != "VCALENDAR") inside.Pop();
                 if (inside.Count < 20) inside.Push(kind);
                 if (kind == "VEVENT") entry = new Entry();
-                else if (kind == "VTIMEZONE") (zone, change) = (new IcsZone(), null);
+                else if (kind == "VTIMEZONE") (zone, change) = (new IcsZone { Work = _zoneWork }, null);
                 else if (kind is "STANDARD" or "DAYLIGHT") change = new IcsZone.Change();
                 continue;
             }
@@ -208,7 +210,7 @@ public sealed class IcsCalendar
             case "LOCATION": e.Location = Unescape(l.Value); break;
             case "DESCRIPTION": e.Notes = Unescape(l.Value); break;
             // The notes again as HTML, sometimes with the link only there.
-            case "X-ALT-DESC": e.Notes ??= Unescape(l.Value); break;
+            case "X-ALT-DESC": e.Html = Unescape(l.Value); break;
             case "URL" or "CONFERENCE" or "X-GOOGLE-CONFERENCE" or "X-MICROSOFT-SKYPETEAMSMEETINGURL" or "X-MICROSOFT-ONLINEMEETINGEXTERNALLINK":
                 if (e.Links.Count < 10) e.Links.Add(l.Value.Trim());
                 break;
@@ -243,8 +245,8 @@ public sealed class IcsCalendar
         }
         else if (!Near(start.Wall) && !e.Extra.Any(x => Near(x.Start.Wall))) return;
         if (e.Title.Length > 300) e.Title = e.Title[..300];
-        e.Link = MeetingLink.Find(e.Links, e.Location, e.Notes);
-        (e.Location, e.Notes, e.Links, e.RuleText) = (null, null, [], null);
+        e.Link = MeetingLink.Find(e.Links, e.Location, e.Notes) ?? MeetingLink.First(e.Html);
+        (e.Location, e.Notes, e.Html, e.Links, e.RuleText) = (null, null, null, [], null);
         _entries.Add(e);
     }
 
@@ -252,8 +254,11 @@ public sealed class IcsCalendar
     private static TimeSpan Length(Entry e)
     {
         var t = e is { Start: { } s, End: { } end } ? end.Wall - s.Wall : e.Duration ?? (e.Start is { IsDate: true } ? TimeSpan.FromDays(1) : TimeSpan.Zero);
-        return t < TimeSpan.Zero ? TimeSpan.Zero : t;
+        return Sensible(t);
     }
+
+    /// <summary>An end in the year 9999 means there is none, and counting back from now by that much would leave the calendar.</summary>
+    private static TimeSpan Sensible(TimeSpan t) => t < TimeSpan.Zero ? TimeSpan.Zero : t.TotalDays > 36_500 ? TimeSpan.FromDays(36_500) : t;
 
     // ---- Zones
 
@@ -261,6 +266,8 @@ public sealed class IcsCalendar
     {
         if (string.IsNullOrWhiteSpace(id)) return new IcsZone { System = local };
         if (_zones.TryGetValue(id, out var known)) return known;
+        // Each new name is a search in the registry.
+        if (!_zoneWork.Spend(20)) return new IcsZone { System = local };
         return _zones[id] = Find(id, local);
     }
 
@@ -308,15 +315,14 @@ public sealed class IcsCalendar
             var start = e.Start!.Value;
             var zone = ZoneOf(start.IsDate ? null : start.Zone, home);
             // Told by the clock on the wall, unless it ends in another zone than it starts in.
-            var length = e.End is { } end && !start.IsDate && ((end.Zone != null && end.Zone != start.Zone) || end.IsUtc != start.IsUtc) ? Utc(end) - Utc(start) : Length(e);
-            if (length < TimeSpan.Zero) length = TimeSpan.Zero;
+            var length = e.End is { } end && !start.IsDate && ((end.Zone != null && end.Zone != start.Zone) || end.IsUtc != start.IsUtc) ? Sensible(Utc(end) - Utc(start)) : Length(e);
             // Whole days end at the same time of day, also when one of them has 23 or 25 hours.
             TimeSpan Lasts(DateTime wall, DateTime utc) => start.IsUtc || length.TotalHours < 24 ? length : zone.ToUtc(wall + length) - utc;
             if (e.Replaces != null || (e.Rule == null && e.Extra.Count == 0)) { var utc = Utc(start); Add(e, utc, Lasts(start.Wall, utc)); continue; }
 
-            var gone = new HashSet<DateTime>(e.Except.Where(x => !x.IsDate).Select(Utc));
+            var gone = new HashSet<DateTime>(e.Except.Where(x => !x.IsDate).TakeWhile(_ => budget.Spend()).Select(Utc));
             var goneDays = new HashSet<DateTime>(e.Except.Where(x => x.IsDate).Select(x => x.Wall));
-            foreach (var other in changed[e.Uid].Select(c => c.Replaces!.Value)) { if (other.IsDate) goneDays.Add(other.Wall); else gone.Add(Utc(other)); }
+            foreach (var other in changed[e.Uid].TakeWhile(_ => budget.Spend()).Select(c => c.Replaces!.Value)) { if (other.IsDate) goneDays.Add(other.Wall); else gone.Add(Utc(other)); }
             var used = new HashSet<DateTime>();
             void Once(DateTime wall, TimeSpan? own)
             {
@@ -339,6 +345,8 @@ public sealed class IcsCalendar
                 Add(e, utc, x.Duration ?? (x.End is { } xe && Utc(xe) > utc ? Utc(xe) - utc : length));
             }
         }
+        // Whatever was left out then is one more thing that couldn't be read.
+        if (!_cutShort && (budget.Left < 0 || _zoneWork.Left < 0)) { _cutShort = true; Unreadable++; }
         return [.. found.OrderBy(f => f.Start).ThenBy(f => f.End).ThenBy(f => f.Title, StringComparer.Ordinal)];
     }
 }
@@ -363,7 +371,7 @@ public sealed class IcsZone
                 case "TZOFFSETFROM": Before = Offset(value); break;
                 case "TZOFFSETTO": After = Offset(value); break;
                 case "RRULE": Rule = IcsRule.Parse(value); break;
-                case "RDATE": if (Extra.Count < 500) Extra.AddRange(value.Split(',').Select(v => IcsTime.Parse(v)?.Wall).OfType<DateTime>()); break;
+                case "RDATE": Extra.AddRange(value.Split(',').Take(500 - Extra.Count).Select(v => IcsTime.Parse(v)?.Wall).OfType<DateTime>()); break;
             }
         }
 
@@ -379,14 +387,14 @@ public sealed class IcsZone
         }
 
         /// <summary>When this change happened from two years before `year` to its end, on the clock as it was before.</summary>
-        public IEnumerable<DateTime> Around(int year)
+        public IEnumerable<DateTime> Around(int year, IcsBudget work)
         {
             if (Start is not { } start) return [];
             var (from, to) = (new DateTime(Math.Max(1, year - 2), 1, 1), new DateTime(year, 12, 31, 23, 59, 59));
             DateTime? until = Rule?.Until is not { } u ? null : u.IsUtc ? u.Wall + (Before ?? After!.Value) : u.IsDate ? u.Wall.AddDays(1) : u.Wall;
             // A rule that has ended still says what holds since.
             if (until < from) (from, to) = (until.Value.AddDays(-800), until.Value);
-            var regular = Rule == null ? [start] : Rule.Between(start, from, to, until, new IcsBudget(20_000));
+            var regular = Rule == null ? [start] : Rule.Between(start, from, to, until, work);
             return regular.Concat(Extra).Where(t => t <= to);
         }
     }
@@ -394,13 +402,18 @@ public sealed class IcsZone
     public string Id = "";
     public TimeZoneInfo? System;
     public List<Change> Changes = [];
+    /// <summary>Shared by all the zones of one file.</summary>
+    public IcsBudget Work = new(1_000_000);
 
     private readonly Dictionary<int, (DateTime At, TimeSpan Before, TimeSpan After)[]> _years = [];
 
     private (DateTime At, TimeSpan Before, TimeSpan After)[] In(int year)
     {
         if (_years.TryGetValue(year, out var known)) return known;
-        return _years[year] = [.. Changes.SelectMany(c => c.Around(year).Select(t => (t, c.Before ?? c.After!.Value, c.After!.Value))).OrderBy(c => c.t)];
+        if (!Work.Spend(1 + Changes.Sum(c => c.Extra.Count) / 10)) return [];
+        _years[year] = known = [.. Changes.SelectMany(c => c.Around(year, Work).Select(t => (t, c.Before ?? c.After!.Value, c.After!.Value))).Take(1000).OrderBy(c => c.t)];
+        Work.Spend(known.Length);
+        return known;
     }
 
     public DateTime ToUtc(DateTime wall)

@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using GlassWidgets.Features.Desk;
 
 namespace GlassWidgets.Windows.Features.Desk;
@@ -53,8 +54,26 @@ internal static class DeskImages
     private const int MaxSide = 32768;
     private const long MaxPixels = 160_000_000;
 
+    /// <summary>
+    /// WPF gives every thread that touches a picture a hidden window, and leaves its window class behind when the thread
+    /// ends. Background work runs on threads that come and go for as long as the app runs, so one thread that stays does it all.
+    /// </summary>
+    private static readonly Lazy<Dispatcher> Reader = new(() =>
+    {
+        var ready = new System.Threading.Tasks.TaskCompletionSource<Dispatcher>();
+        var t = new System.Threading.Thread(() => { ready.SetResult(Dispatcher.CurrentDispatcher); Dispatcher.Run(); }) { IsBackground = true, Name = "Pictures" };
+        t.SetApartmentState(System.Threading.ApartmentState.STA);
+        t.Start();
+        return ready.Task.Result;
+    });
+
+    /// <summary>On that thread, unless this one has its window already (the UI thread).</summary>
+    private static T OnReader<T>(Func<T> work) => Dispatcher.FromThread(System.Threading.Thread.CurrentThread) != null ? work() : Reader.Value.Invoke(work);
+
     /// <summary>Null when it isn't a picture Windows can read, or one that would take a silly amount of memory. `side` is the longest side wanted; 0 for full size.</summary>
-    public static BitmapSource? Read(Stream stream, int side)
+    public static BitmapSource? Read(Stream stream, int side) => OnReader(() => Decoded(stream, side));
+
+    private static BitmapSource? Decoded(Stream stream, int side)
     {
         try
         {
@@ -85,13 +104,13 @@ internal static class DeskImages
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    public static byte[] Png(BitmapSource image)
+    public static byte[] Png(BitmapSource image) => OnReader(() =>
     {
         var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(image) } };
         using var s = new MemoryStream();
         png.Save(s);
         return s.ToArray();
-    }
+    });
 
     /// <summary>A picture that fills its box, with round corners.</summary>
     public static Border Tile(ImageSource? image, double radius, string icon, double iconSize) => new()

@@ -256,6 +256,8 @@ public sealed class PromptQueueStore : WidgetStore
             else
             {
                 if (blocked != null) (Going, Untrusted) = (false, blocked);
+                // There's nothing left to stop, and it mustn't end the next one that starts.
+                _stopping = false;
                 Change(item.Id, i => i with { State = ItemState.Waiting, Started = null });
                 UpdateActive();
             }

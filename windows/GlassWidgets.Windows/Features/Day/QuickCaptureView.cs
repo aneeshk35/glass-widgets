@@ -43,6 +43,7 @@ internal sealed class QuickCaptureView : FeatureView<QuickCaptureStore>
     private readonly NoteLines _lines;
     private readonly Border _top = new(), _body = new() { Margin = new Thickness(0, 6, 0, 0) };
     private readonly DockPanel _root;
+    private bool _tooLong;
 
     public QuickCaptureView(QuickCaptureStore store) : base(store)
     {
@@ -53,8 +54,12 @@ internal sealed class QuickCaptureView : FeatureView<QuickCaptureStore>
         // A field of one line keeps only the first line of what's pasted, and says nothing about the rest.
         DataObject.AddPastingHandler(field, (_, e) =>
         {
-            if (e.DataObject.GetData(DataFormats.UnicodeText) is string s && s.Contains('\n')) e.DataObject = new DataObject(DataFormats.UnicodeText, s.Trim().ReplaceLineEndings(" "));
+            if (e.DataObject.GetData(DataFormats.UnicodeText) is not string s) return;
+            // Nor does it say anything when there's more than it takes.
+            if (field.Text.Length - field.SelectionLength + s.Length > QuickCaptureStore.MostText) { e.CancelCommand(); _tooLong = true; Queue(); return; }
+            if (s.Contains('\n')) e.DataObject = new DataObject(DataFormats.UnicodeText, s.Trim().ReplaceLineEndings(" "));
         });
+        field.TextChanged += (_, _) => { if (_tooLong) { _tooLong = false; Queue(); } };
         field.Margin = new Thickness(0, 6, 0, 0);
         _root = DayUi.Dock(_top, null, DayUi.Dock(field, null, _body));
     }
@@ -62,7 +67,7 @@ internal sealed class QuickCaptureView : FeatureView<QuickCaptureStore>
     protected override UIElement Build()
     {
         var more = Store.Notes.Count - MaxRows;
-        _top.Child = W.Header("quickCapture", Store.Problem != null ? Ui.Text(Store.Problem, 10.5, Ui.Alert) : null,
+        _top.Child = W.Header("quickCapture", (Store.Problem ?? (_tooLong ? "Too long for one note" : null)) is { } problem ? Ui.Text(problem, 10.5, Ui.Alert) : null,
             Store.Deleted != null ? DayUi.InHeader(W.Chip("Undo", Store.Undo, "undo", tip: "Bring the deleted note back")) : more > 0 ? DayUi.Link($"+{more} more", () => DayUi.OpenOptions(Store), "See them all") : null);
         _body.Child = Store.Notes.Count > 0 ? W.Stack(3, [.. Store.Notes.Take(MaxRows).Select(n => _lines.Make(n, 1))])
             : W.Hint(Store.Loaded ? "Notes stay on this PC. Click one to copy it." : Store.Problem == null ? "Opening your notes" : "Your notes are still on this PC. This tries again by itself.");

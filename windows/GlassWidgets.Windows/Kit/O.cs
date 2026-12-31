@@ -215,7 +215,8 @@ internal static class OptionsWindow
     {
         if (feature.Options == null) return;
         _open?.Close();
-        var w = _open = Make($"{feature.Spec.Title} options", Content(feature));
+        var w = _open = Make($"{feature.Spec.Title} options",
+            new ScrollViewer { Content = Content(feature), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, MaxHeight = SystemParameters.WorkArea.Height - 60 });      // long ones scroll on a small screen
         w.SizeToContent = SizeToContent.WidthAndHeight;
         w.ResizeMode = ResizeMode.NoResize;
         w.WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -234,6 +235,8 @@ internal static class OptionsWindow
             // Not under someone who is typing, has a menu open or is in the middle of a click.
             if (holder.IsKeyboardFocusWithin && Keyboard.FocusedElement is TextBox or PasswordBox or ComboBoxItem or ComboBox { IsDropDownOpen: true }) return;
             if (Mouse.Captured is Visual held && holder.IsAncestorOf(held)) return;
+            // Nor under half-typed text that's waiting while the person is in another app.
+            if (Window.GetWindow(holder) is { IsActive: false } w && FocusManager.GetFocusedElement(w) is Visual at and (TextBox { Text.Length: > 0 } or PasswordBox { Password.Length: > 0 }) && holder.IsAncestorOf(at)) return;
             holder.Content = feature.Options!();
         }
         box.Loaded += (_, _) => feature.Shared.Changed += Fill;

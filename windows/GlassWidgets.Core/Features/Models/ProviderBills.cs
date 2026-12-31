@@ -178,7 +178,8 @@ public sealed partial class ProviderBillsStore : KeyedStore
         if (!json.Get("data").IsArray) return Unreadable;
         if (now.Day == 1) return new BillOutcome.NotYet();
         var month = ModelsCalendar.Month(now);
-        return new BillOutcome.Cost(json.Get("data").Items.Where(r => r.Get("date").Str?.StartsWith(month, StringComparison.Ordinal) == true).Sum(r => ModelsJson.Amount(r.Get("usage")) ?? 0), "a day old");
+        var spent = json.Get("data").Items.Where(r => r.Get("date").Str?.StartsWith(month, StringComparison.Ordinal) == true).Select(r => ModelsJson.Amount(r.Get("usage"))).ToList();
+        return spent.Contains(null) ? Unreadable : new BillOutcome.Cost(spent.Sum() ?? 0, "a day old");
     }
 
     private static async Task<BillOutcome> Anthropic(string key, DateTime now)
@@ -211,8 +212,9 @@ public sealed partial class ProviderBillsStore : KeyedStore
     {
         if (!json.Get("data").IsArray) return Unreadable;
         var days = json.Get("data").Items.ToList();
-        var cents = days.SelectMany(d => d.Get("results").Items).Select(r => ModelsJson.Amount(r.Get("amount"))).OfType<double>().ToList();
-        return days.Count == 0 || (cents.Count == 0 && now.Day == 1) ? new BillOutcome.NotYet() : new BillOutcome.Cost(cents.Sum() / 100, "a day old");
+        var cents = days.SelectMany(d => d.Get("results").Items).Select(r => ModelsJson.Amount(r.Get("amount"))).ToList();
+        if (cents.Contains(null)) return Unreadable;
+        return days.Count == 0 || (cents.Count == 0 && now.Day == 1) ? new BillOutcome.NotYet() : new BillOutcome.Cost(cents.Sum() / 100 ?? 0, "a day old");
     }
 
     private static async Task<BillOutcome> OpenAI(string key, DateTime now)

@@ -402,6 +402,13 @@ internal sealed class AgentLogsSelfTest : SelfTest
         found = null;
         shared.Look(DateTime.UtcNow);
         Check(calls == 3 && shared.Snapshot is { Failed: true, Sessions.Count: 1 }, "a failed look keeps what was known");
+        var late = DateTime.UtcNow.AddSeconds(61);
+        shared.Look(late);
+        shared.Look(late.AddSeconds(3));
+        Equal(calls, 4, "everyone hears once that it's too old to count");
+        var plan = new AgentPlanStore(false);
+        plan.Take(shared.Snapshot, late);
+        Check(plan is { Failed: true, Sessions.Count: 0 }, "and shows no agent as working any more");
         void Second() { }
         var before = looks;
         shared.Changed += Second;

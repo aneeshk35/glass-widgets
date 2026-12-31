@@ -59,7 +59,7 @@ public sealed class DayCalendarSelfTest : SelfTest
         Equal(Days("FREQ=WEEKLY;BYDAY=TU", "20260105T090000", "20260101", "20260120"), "1/5 1/6 1/13", "a start the rule doesn't name");
         Equal(Days("FREQ=MONTHLY;BYMONTHDAY=31;BYMONTH=2", "20260101T090000", "20260201", "20360201"), "", "a day that never comes");
         Equal(Days("freq=weekly;byday=we;", "20260107T090000", "20260110", "20260115"), "1/14", "small letters");
-        foreach (var bad in new[] { "", "FREQ=HOURLY", "FREQ=YEARLY;BYWEEKNO=20", "FREQ=DAILY;INTERVAL=0", "FREQ=DAILY;COUNT=x", "FREQ=WEEKLY;BYDAY=XX", "FREQ=MONTHLY;BYDAY=99MO", "FREQ=MONTHLY;BYMONTHDAY=40", "FREQ=DAILY;BYHOUR=9,15", "FREQ=DAILY;UNTIL=soon", "INTERVAL=2" })
+        foreach (var bad in new[] { "", "FREQ=HOURLY", "FREQ=YEARLY;BYWEEKNO=20", "FREQ=DAILY;INTERVAL=0", "FREQ=DAILY;COUNT=x", "FREQ=WEEKLY;BYDAY=XX", "FREQ=MONTHLY;BYDAY=99MO", "FREQ=MONTHLY;BYMONTHDAY=40", "FREQ=DAILY;BYHOUR=9,15", "FREQ=DAILY;UNTIL=soon", "INTERVAL=2", "FREQ=YEARLY;RSCALE=CHINESE", "FREQ=MONTHLY;RSCALE=GREGORIAN;SKIP=BACKWARD" })
             Equal(IcsRule.Parse(bad), null, $"rule \"{bad}\"");
         var budget = new IcsBudget(50);
         Check(IcsRule.Parse("FREQ=DAILY;COUNT=1000000")!.Between(new DateTime(1900, 1, 1), new DateTime(2026, 1, 1), new DateTime(2026, 2, 1), null, budget).Count() == 0 && budget.Left < 0, "work has a limit");
@@ -110,6 +110,8 @@ public sealed class DayCalendarSelfTest : SelfTest
         byte[] split = [.. "BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART:20260106T140000Z\nSUMMARY:Caf"u8, 0xC3, (byte)'\n', (byte)' ', 0xA9, .. "\nEND:VEVENT\nEND:VCALENDAR"u8];
         Equal(IcsCalendar.Read(split, Now, Now.AddDays(1))!.Between(Now, Now.AddDays(1), York)[0].Title, "Café", "a letter folded in half");
         Check(IcsCalendar.Read([0xEF, 0xBB, 0xBF, .. File()], Now, Now) != null, "a byte order mark");
+
+        Equal(Read(Now, 48, Event("DTSTART:20260106T140000Z", "X-ALT-DESC;FMTTYPE=text/html:<a href=\"https://zoom.us/j/5\">Join</a>", "DESCRIPTION:\\n"))[0].Link?.Url, "https://zoom.us/j/5", "a link that's only in the HTML notes");
 
         // Who's coming
         var people = Read(Now, 48, "X-WR-CALNAME:Maya's work\r\n", Event("UID:1", "SUMMARY:Review", "DTSTART:20260106T140000Z", "DURATION:PT1H", "ATTENDEE;CN=\"Lee; Ann\";PARTSTAT=ACCEPTED:mailto:ann@example.com",
@@ -196,6 +198,16 @@ public sealed class DayCalendarSelfTest : SelfTest
         foreach (var bad in new[] { "", "<html>BEGIN:VCALENDAR</html>", "{}", "\r\n\r\n", "BEGIN:VCARD\r\nEND:VCARD" }) Equal(IcsCalendar.Read(Bytes(bad), Now, Now), null, "not a calendar");
         // An event cut off in the middle, a stray END, no colon, no start, an end before its start.
         Equal(Two("BEGIN:VEVENT\r\nSUMMARY:Cut off\r\nDTSTART:20260106T130000Z\r\n", Event("SUMMARY:Whole", "DTSTART:20260106T140000Z", "DTEND:20260106T130000Z"), "END:VALARM\r\nnonsense\r\n;:\r\n", Event("SUMMARY:No start"), Event("SUMMARY:Bad start", "DTSTART:soon")), "Whole 01-06 14:00-14:00", "a broken file");
+        // The first and last years there are, which some programs write for "always".
+        string[] call = ["UID:1", "SUMMARY:Call", "DTSTART;TZID=Europe/Berlin:20260101T150000", "DURATION:PT1H"];
+        Equal(Two(Event([.. call, "RRULE:FREQ=DAILY;UNTIL=99991231T235959Z"])), "Call 01-06 14:00-15:00, Call 01-07 14:00-15:00", "repeats until the year 9999");
+        Equal(Two(Event([.. call, "RRULE:FREQ=DAILY;COUNT=6", "EXDATE;TZID=Europe/Berlin:00010101T000000", "RDATE;TZID=Europe/Berlin:00010101T000000"])), "Call 01-06 14:00-15:00", "a date in the year 1");
+        foreach (var end in new[] { "DTEND:99991231T000000Z", "DTEND;TZID=Asia/Tokyo:99991231T000000", "DTEND;TZID=Europe/Berlin:99991231T000000" })
+            foreach (var rule in new[] { "RRULE:FREQ=YEARLY", "RRULE:FREQ=YEARLY;UNTIL=99991231", "RDATE:20260107T140000Z" })
+                Check(Read(Now, 48, Event([.. call[..3], end, rule])).Count > 0, $"no end: {end} {rule}");
+        Equal(Two("BEGIN:VTIMEZONE\r\nTZID:Mine\r\nBEGIN:STANDARD\r\nDTSTART:00010101T000000\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nRRULE:FREQ=YEARLY;UNTIL=00010101\r\nEND:STANDARD\r\nEND:VTIMEZONE\r\n",
+            Event("SUMMARY:X", "DTSTART;TZID=Mine:20260106T150000", "DURATION:PT1H"), Event("DTSTART;TZID=Mine:00010101T000000")), "X 01-06 14:00-15:00", "a zone since the year 1");
+
         var many = new StringBuilder("BEGIN:VCALENDAR\r\n");
         for (var i = 0; i < 30_000; i++) many.Append("BEGIN:VEVENT\r\nUID:").Append(i).Append("\r\nSUMMARY:Old\r\nDTSTART:20150101T090000Z\r\nDTEND:20150101T100000Z\r\nDESCRIPTION:https://zoom.us/j/1\r\nEND:VEVENT\r\n");
         for (var i = 0; i < 3000; i++) many.Append("BEGIN:VEVENT\r\nUID:r").Append(i).Append("\r\nSUMMARY:Daily\r\nDTSTART;TZID=America/New_York:19900101T090000\r\nDURATION:PT1H\r\nRRULE:FREQ=DAILY;COUNT=900000\r\nEND:VEVENT\r\n");
@@ -203,6 +215,29 @@ public sealed class DayCalendarSelfTest : SelfTest
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var big = IcsCalendar.Read(Bytes(many.ToString()), Now, Now.AddDays(2))!;
         Check(big.Between(Now, Now.AddDays(2), York).Count > 0 && watch.Elapsed.TotalSeconds < 15, $"a huge calendar took {watch.Elapsed.TotalSeconds:0.0} s");
+        Hostile();
+    }
+
+    /// <summary>Files made to keep a PC busy for hours. An invitation from anyone can end up in a calendar.</summary>
+    private void Hostile()
+    {
+        void Quick(string what, bool unread, params string[] parts)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var c = IcsCalendar.Read(File(parts), Now.AddDays(-1), Now.AddDays(3))!;
+            c.Between(Now, Now.AddDays(2), York);
+            Check(watch.Elapsed.TotalSeconds < 15, $"{what} took {watch.Elapsed.TotalSeconds:0.0} s");
+            Equal(c.Unreadable, unread ? 1 : 0, $"{what}, and says so");
+        }
+        string Many(int count, Func<int, string[]> make) => string.Concat(Enumerable.Range(0, count).Select(i => Event(make(i))));
+        var days = string.Join(",", Enumerable.Repeat("MO,TU,WE,TH,FR", 4000));
+        Quick("the same days over and over", false, Many(50, i => [$"UID:{i}", "DTSTART:19260101T140000Z", $"RRULE:FREQ=WEEKLY;COUNT=900000;BYDAY={days}"]));
+        var all = string.Join(",", Enumerable.Range(1, 53).SelectMany(n => new[] { "MO", "TU", "WE", "TH", "FR", "SA", "SU" }.SelectMany(d => new[] { $"{n}{d}", $"-{n}{d}" })));
+        Quick("every day of the year by name", true, Many(5000, i => [$"UID:{i}", "DTSTART:16010101T140000Z", $"RRULE:FREQ=YEARLY;COUNT=900000;BYDAY={all}"]));
+        Quick("one event changed again and again", true, Many(8000, _ => ["UID:x", "DTSTART:20260101T140000Z", "RRULE:FREQ=DAILY"]), Many(8000, _ => ["UID:x", "RECURRENCE-ID:20260106T140000Z", "DTSTART:20260107T140000Z"]));
+        const string change = "BEGIN:STANDARD\r\nDTSTART:16010101T000000\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nRRULE:FREQ=DAILY\r\nEND:STANDARD\r\n";
+        Quick("zones that change every day", true, string.Concat(Enumerable.Range(0, 100).Select(z => $"BEGIN:VTIMEZONE\r\nTZID:z{z}\r\n{string.Concat(Enumerable.Repeat(change, 200))}END:VTIMEZONE\r\n")),
+            Many(100, z => [$"UID:{z}", $"DTSTART;TZID=z{z}:20260106T140000", "RRULE:FREQ=DAILY", $"EXDATE;TZID=z{z}:{string.Join(",", Enumerable.Range(1700, 3000).Select(y => $"{y}0101T000000"))}"]));
     }
 
     // ---- Call links

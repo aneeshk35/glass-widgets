@@ -171,8 +171,8 @@ public sealed class LiveAgents(Func<string>? claude = null, Func<string>? codex 
     {
         if (Folders.Read(Path.Combine(_claude(), "sessions", $"{a.Id.Pid}.json"), 1 << 20) is not { } data) return default;
         var e = J.Parse(data);
-        if (e.Get("pid").Int != a.Id.Pid || e.Get("sessionId").Str is not { } id || !Guid.TryParseExact(id, "D", out _)) return default;
-        return e.Get("startedAt").Date is { } at && at >= a.Id.Started.AddSeconds(-2) ? (id, e.Get("cwd").Str) : default;
+        if (e.Get("pid").Int != a.Id.Pid || e.Get("sessionId").Words is not { } id || !Guid.TryParseExact(id, "D", out _)) return default;
+        return e.Get("startedAt").Date is { } at && at >= a.Id.Started.AddSeconds(-2) ? (id, e.Get("cwd").Words) : default;
     }
 
     private static List<string> Projects(string root)
@@ -289,7 +289,7 @@ public sealed class LiveAgents(Func<string>? claude = null, Func<string>? codex 
             if (line.Span.IndexOf("\"type\":\"assistant\""u8) < 0 && line.Span.IndexOf("\"type\":\"user\""u8) < 0 && line.Span.IndexOf("\"type\":\"system\""u8) < 0) continue;
             var e = J.Parse(line.Span);
             if (!helper && e.Get("isSidechain").Bool == true) continue;
-            if (e.Get("type").Str == "assistant" && tail.Action == null && e.Get("message", "content").Items.LastOrDefault(b => b.Get("type").Str == "tool_use") is var call && call.Get("name").Str is { } name)
+            if (e.Get("type").Words == "assistant" && tail.Action == null && e.Get("message", "content").Items.LastOrDefault(b => b.Get("type").Words == "tool_use") is var call && call.Get("name").Words is { } name)
                 tail = tail with { Action = ActionOf(name, call.Get("input")) };
             if (tail.State == null && Turn(e) is { } t) tail = tail with { State = t.State, At = e.Get("timestamp").Date, Pending = t.Pending };
         }
@@ -299,27 +299,27 @@ public sealed class LiveAgents(Func<string>? claude = null, Func<string>? codex 
     private static (AgentState State, IReadOnlyList<string> Pending)? Turn(JsonElement e)
     {
         var message = e.Get("message");
-        switch (e.Get("type").Str)
+        switch (e.Get("type").Words)
         {
             case "assistant":
                 if (e.Get("isApiErrorMessage").Bool == true) return (AgentState.Idle, []);
                 if (!message.IsObject) return null;
-                if (message.Get("stop_reason").Str is "end_turn" or "stop_sequence" or "max_tokens" or "refusal") return (AgentState.Idle, []);
-                if (message.Get("stop_reason").Str != "tool_use") return (AgentState.Working, []);
-                var tools = message.Get("content").Items.Where(b => b.Get("type").Str == "tool_use").Select(b => b.Get("name").Str).OfType<string>().ToList();
+                if (message.Get("stop_reason").Words is "end_turn" or "stop_sequence" or "max_tokens" or "refusal") return (AgentState.Idle, []);
+                if (message.Get("stop_reason").Words != "tool_use") return (AgentState.Working, []);
+                var tools = message.Get("content").Items.Where(b => b.Get("type").Words == "tool_use").Select(b => b.Get("name").Words).OfType<string>().ToList();
                 // A question for the person, or a plan to approve.
                 return tools.Any(t => t is "AskUserQuestion" or "ExitPlanMode") ? (AgentState.Waiting, []) : (AgentState.Working, tools);
             case "user":
                 if (e.Get("isMeta").Bool == true || e.Get("isCompactSummary").Bool == true || e.Get("isVisibleInTranscriptOnly").Bool == true || !message.IsObject) return null;
-                if (message.Get("content").Str is { } text)
+                if (message.Get("content").Words is { } text)
                 {
                     // Slash commands and ! shell commands don't start a turn by themselves.
                     if (text.StartsWith("<command-") || text.StartsWith("<local-command") || text.StartsWith("<bash-")) return null;
                     return (text.StartsWith("[Request interrupted") ? AgentState.Idle : AgentState.Working, []);
                 }
-                return (message.Get("content").Items.Any(b => b.Get("text").Str?.StartsWith("[Request interrupted") == true) ? AgentState.Idle : AgentState.Working, []);
+                return (message.Get("content").Items.Any(b => b.Get("text").Words?.StartsWith("[Request interrupted") == true) ? AgentState.Idle : AgentState.Working, []);
             // Trying again after an error from the API.
-            case "system": return e.Get("subtype").Str == "api_error" ? (AgentState.Working, []) : null;
+            case "system": return e.Get("subtype").Words == "api_error" ? (AgentState.Working, []) : null;
             default: return null;
         }
     }
@@ -334,10 +334,10 @@ public sealed class LiveAgents(Func<string>? claude = null, Func<string>? codex 
             if (!isEvent && (tail.Action != null || line.Span.IndexOf("_call\""u8) < 0)) continue;
             var e = J.Parse(line.Span);
             var p = e.Get("payload");
-            if (isEvent && tail.State == null && p.Get("type").Str is "task_started" or "task_complete" or "turn_started" or "turn_complete" or "turn_aborted")
-                tail = tail with { State = p.Get("type").Str is "task_started" or "turn_started" ? AgentState.Working : AgentState.Idle, At = e.Get("timestamp").Date };
-            else if (tail.Action == null && e.Get("type").Str == "response_item" && p.Get("type").Str is "function_call" or "custom_tool_call" or "local_shell_call")
-                tail = tail with { Action = ActionOf(p.Get("name").Str ?? "shell", J.Parse(p.Get("arguments").Str ?? "")) };
+            if (isEvent && tail.State == null && p.Get("type").Words is "task_started" or "task_complete" or "turn_started" or "turn_complete" or "turn_aborted")
+                tail = tail with { State = p.Get("type").Words is "task_started" or "turn_started" ? AgentState.Working : AgentState.Idle, At = e.Get("timestamp").Date };
+            else if (tail.Action == null && e.Get("type").Words == "response_item" && p.Get("type").Words is "function_call" or "custom_tool_call" or "local_shell_call")
+                tail = tail with { Action = ActionOf(p.Get("name").Words ?? "shell", J.Parse(p.Get("arguments").Words ?? "")) };
         }
         return tail;
     }
@@ -345,7 +345,7 @@ public sealed class LiveAgents(Func<string>? claude = null, Func<string>? codex 
     /// <summary>A few words for a tool call. File names are shown; commands, searches and contents aren't.</summary>
     public static string ActionOf(string tool, JsonElement input)
     {
-        var path = input.Get("file_path").Str ?? input.Get("path").Str ?? input.Get("notebook_path").Str;
+        var path = input.Get("file_path").Words ?? input.Get("path").Words ?? input.Get("notebook_path").Words;
         var file = path?[(path.LastIndexOfAny(['/', '\\']) + 1)..];
         switch (tool)
         {

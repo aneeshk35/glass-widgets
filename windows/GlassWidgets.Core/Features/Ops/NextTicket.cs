@@ -38,8 +38,10 @@ public sealed class NextTicketStore : OpsStore
     public bool More { get; private set; }
     /// <summary>One of the two sources that didn't answer while the other did.</summary>
     public OpsProblem? Missing { get; private set; }
+    /// <summary>GitHub hid something from this account.</summary>
+    public bool Partial { get; private set; }
 
-    internal sealed record Found(List<Ticket> Tickets, int Total, bool More = false);
+    internal sealed record Found(List<Ticket> Tickets, int Total, bool More = false, bool Partial = false);
     // Only touched by Refresh: the last good answer of each source.
     private Found? _github, _linear;
     private string? _linearKey;
@@ -102,11 +104,11 @@ public sealed class NextTicketStore : OpsStore
         }
         var all = Ranked([.. _github?.Tickets ?? [], .. _linear?.Tickets ?? []], DateTime.UtcNow);
         var count = (_github?.Total ?? 0) + (_linear?.Total ?? 0);
-        var more = _linear?.More == true;
+        var (more, partial) = (_linear?.More == true, _github?.Partial == true);
         var left = githubProblem?.Kind == OpsKind.NoTool ? linearProblem : githubProblem ?? linearProblem;
         Publish(() =>
         {
-            (Tickets, Total, More, Missing) = (all, count, more, left);
+            (Tickets, Total, More, Missing, Partial) = (all, count, more, left, partial);
             Succeed(left == null ? null : 120);
         });
     }
@@ -125,7 +127,7 @@ public sealed class NextTicketStore : OpsStore
         if ((await GitHubOps.Viewer()).Problem is { } who) return who;
         var r = await GitHubOps.GraphQL(GitHubQuery, ("q", "is:issue is:open archived:false assignee:@me sort:updated-desc"));
         if (r.Problem is { } p) return p;
-        return ParseGitHub(r.Value.Data) is { } found ? found : new OpsProblem(OpsKind.Failed, "GitHub");
+        return ParseGitHub(r.Value.Data) is { } found ? found with { Partial = r.Value.Partial } : new OpsProblem(OpsKind.Failed, "GitHub");
     }
 
     internal static Found? ParseGitHub(JsonElement data)
@@ -282,13 +284,13 @@ public sealed class NextTicketStore : OpsStore
     public static bool Pressing(Ticket t, DateTime now) => !t.Blocked && (t.Priority == TicketPriority.Urgent || (t.Due is { } due && DaysUntil(due, now) <= 0));
 
     /// <summary>For tests: what a refresh would have published.</summary>
-    internal void Show(List<Ticket> tickets, int total, OpsProblem? missing = null) => Publish(() => { (Tickets, Total, Missing) = (tickets, total, missing); Succeed(); });
+    internal void Show(List<Ticket> tickets, int total, OpsProblem? missing = null, bool partial = false) => Publish(() => { (Tickets, Total, Missing, Partial) = (tickets, total, missing, partial); Succeed(); });
 
     public override Glance Glance(DateTime now)
     {
         if (Placeholder() is { } g) return g;
         if (Tickets.Count == 0)
-            return Aged(Missing == null ? new("", "nothing assigned", Art: new Art.Icon("check")) : new("", $"{Missing.Service} unchecked", Art: new Art.Icon("question")), now);
+            return Aged(Missing == null ? new("", Partial ? "none seen, some hidden" : "nothing assigned", Art: new Art.Icon("check")) : new("", $"{Missing.Service} unchecked", Art: new Art.Icon("question")), now);
         var t = Tickets[0];
         var why = Reasons(t, now);
         // Two reasons when they fit under the number.

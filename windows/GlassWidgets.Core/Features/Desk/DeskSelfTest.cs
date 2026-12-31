@@ -187,6 +187,8 @@ public sealed class DeskSelfTest : SelfTest
         Check(sw.Step(true, Now) == null && sw.Due(Now) == AirSwitch.OnAfter && sw.Step(false, Now.AddSeconds(1)) == null && sw.Step(true, Now.AddSeconds(1.2)) == null, "commands: a flicker isn't a call");
         Check(sw.Step(true, Now.AddSeconds(2)) == null && sw.Step(true, Now.AddSeconds(2.8)) == true && sw.Step(true, Now.AddSeconds(9)) == null, "commands: once when it's settled");
         Check(sw.Step(false, Now.AddSeconds(10)) == null && sw.Step(false, Now.AddSeconds(13)) == null && sw.Step(false, Now.AddSeconds(14)) == false, "commands: done");
+        Check(!sw.Stop() && sw.Step(true, Now.AddSeconds(20)) == null && sw.Step(true, Now.AddSeconds(22)) == true && sw.Stop() && !sw.Stop(), "commands: removed during a call, done is owed once");
+        Check(sw.Step(true, Now.AddSeconds(30)) == null && sw.Step(true, Now.AddSeconds(32)) == true, "commands: put back during the same call");
         sw = new AirSwitch(true);
         Check(sw.Step(false, Now) == null && sw.Step(false, Now.AddSeconds(4)) == false, "commands: a call that ended while the app was closed");
     }

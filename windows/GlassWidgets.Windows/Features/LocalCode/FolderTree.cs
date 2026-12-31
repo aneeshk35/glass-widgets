@@ -80,7 +80,8 @@ internal static class FolderTree
         var thread = new Thread(() =>
         {
             try { problem = Move(path); }
-            catch (Exception e) when (e is COMException or InvalidCastException or FileNotFoundException or UnauthorizedAccessException) { Log.Error("Recycle", e); }
+            // Whatever it is: an error that gets out of a thread like this one ends the app.
+            catch (Exception e) { Log.Error("Recycle", e); }
         }) { IsBackground = true, Name = "Recycle" };
         // The part of Windows that does this only works on such a thread.
         thread.SetApartmentState(ApartmentState.STA);

@@ -63,13 +63,20 @@ internal sealed class NowPlayingStore : WidgetStore
             _listening = active;
             if (!active) StopListening();
         }
+        // Nobody listened while it was covered, and this look is also what starts listening again.
+        if (active) RefreshNow();
     }
 
     public override async Task Refresh()
     {
-        Sessions manager;
-        try { manager = await Sessions.RequestAsync().AsTask().WaitAsync(Patience); }
-        catch (Exception e) { Log.Error("NowPlaying", e); Publish(() => (Track, Artwork, _shown, Loaded, Unavailable) = (null, null, null, true, true)); return; }
+        try { await Look(); }
+        // At any step: a song that can't be asked about any more must not go on playing here.
+        catch (Exception e) { Log.Error("NowPlaying", e); Publish(() => (Track, Artwork, _artKeyShown, _shown, Loaded, Unavailable) = (null, null, "", null, true, true)); _artKey = ""; }
+    }
+
+    private async Task Look()
+    {
+        var manager = await Sessions.RequestAsync().AsTask().WaitAsync(Patience);
         var sessions = manager.GetSessions().Take(12).ToList();
         lock (_gate) if (_listening) Listen(manager, sessions);
         var now = DateTime.UtcNow;
@@ -157,22 +164,25 @@ internal sealed class NowPlayingStore : WidgetStore
 
     private void Forget()
     {
-        foreach (var s in _heard)
+        var old = _heard.ToList();
+        _heard.Clear();
+        foreach (var s in old) Quietly(() =>
         {
             s.MediaPropertiesChanged -= OnMedia;
             s.PlaybackInfoChanged -= OnPlayback;
             s.TimelinePropertiesChanged -= OnTimeline;
-        }
-        _heard.Clear();
+        });
     }
+
+    /// <summary>A player or service that's gone can't be told goodbye, and that mustn't stop the rest.</summary>
+    private static void Quietly(Action goodbye) { try { goodbye(); } catch (Exception e) when (e is System.Runtime.InteropServices.COMException or InvalidOperationException) { } }
 
     private void StopListening()
     {
         Forget();
-        if (_manager == null) return;
-        _manager.SessionsChanged -= OnSessions;
-        _manager.CurrentSessionChanged -= OnCurrent;
+        if (_manager is not { } old) return;
         _manager = null;
+        Quietly(() => { old.SessionsChanged -= OnSessions; old.CurrentSessionChanged -= OnCurrent; });
     }
 
     private void OnSessions(Sessions s, Media.SessionsChangedEventArgs e) => RefreshNow();

@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using GlassWidgets.Features.Accounts;
 using Microsoft.Web.WebView2.Core;
 using WebView = Microsoft.Web.WebView2.Wpf.WebView2;
 
@@ -67,6 +68,7 @@ internal static class WebSignIn
         var (start, site) = (Https(startUrl), Https(cookieUrl ?? startUrl));
         CheckName(name);
         if (AppPaths.IsTemporary || !Installed) return false;
+        await Cleared(name);
         if (Open.TryGetValue(name, out var already)) { already.Bring(); return await already.Result; }
         var w = new SignInWindow(title, note, start);
         Open[name] = w;
@@ -92,31 +94,69 @@ internal static class WebSignIn
         CheckName(name);
         if (AppPaths.IsTemporary) throw new InvalidOperationException("no web pages in tests");
         if (!Installed) throw new InvalidOperationException("WebView2 isn't installed");
+        await Cleared(name);
+        return await WithPage(name, work);
+    });
+
+    private static async Task<T> WithPage<T>(string name, Func<HiddenPage, Task<T>> work)
+    {
+        var turn = SignOuts.GetValueOrDefault(name);
         var engine = await Environment();
         // A parent that is no window on screen at all, which is how WebView2 is told to stay out of sight.
-        var control = await engine.CreateCoreWebView2ControllerAsync(new IntPtr(-3), Options(engine, name)).WaitAsync(Patience);
+        var making = engine.CreateCoreWebView2ControllerAsync(new IntPtr(-3), Options(engine, name));
+        CoreWebView2Controller control;
+        try { control = await making.WaitAsync(Patience); }
+        catch (TimeoutException)
+        {
+            // It may still come, and nobody else would ever close it.
+            _ = making.ContinueWith(t => { if (t.IsCompletedSuccessfully) t.Result.Close(); else _ = t.Exception; }, TaskScheduler.FromCurrentSynchronizationContext());
+            throw;
+        }
         var page = new HiddenPage(name, control);
         Pages.Add(page);
-        try { return await page.UnlessClosed(work(page)); }
+        try
+        {
+            if (turn != SignOuts.GetValueOrDefault(name)) throw new OperationCanceledException("signed out meanwhile");
+            return await page.UnlessClosed(work(page));
+        }
         finally { Pages.Remove(page); page.Close(); }
-    });
+    }
 
     /// <summary>Forgets everything the site stored under this name: cookies, storage, history. True when it's really gone.</summary>
     public static Task<bool> SignOut(string name) => OnUi(async () =>
     {
         CheckName(name);
         if (AppPaths.IsTemporary) return true;
+        if (Clearing.TryGetValue(name, out var already)) return await already;
+        var clearing = Clearing[name] = Clear(name);
+        try { return await clearing; }
+        finally { Clearing.Remove(name); }
+    });
+
+    private static async Task<bool> Clear(string name)
+    {
+        SignOuts[name] = SignOuts.GetValueOrDefault(name) + 1;
         if (Open.TryGetValue(name, out var w)) w.Finish();
         // Anything still asking with the old sign-in would only bring it back.
         foreach (var p in Pages.Where(p => p.Name == name).ToList()) p.Close();
         if (!Installed) return !Directory.Exists(Folder);
-        return await Hidden(name, async page => { await page.Clear(); return (await page.AllCookies()).Count == 0; });
-    });
+        return await WithPage(name, async page => { await page.Clear(); return (await page.AllCookies()).Count == 0; });
+    }
+
+    /// <summary>Waits for a sign-out that's still going on. A window opened meanwhile would find the old sign-in and take it for a new one.</summary>
+    private static async Task Cleared(string name)
+    {
+        if (!Clearing.TryGetValue(name, out var going)) return;
+        try { await going; } catch (Exception) { }      // whoever asked for it says so
+    }
 
     // ---- Shared. UI thread only.
 
     private static readonly Dictionary<string, SignInWindow> Open = [];
     private static readonly List<HiddenPage> Pages = [];
+    private static readonly Dictionary<string, Task<bool>> Clearing = [];
+    /// <summary>How often each name was signed out, so a page that was still being made then isn't used.</summary>
+    private static readonly Dictionary<string, int> SignOuts = [];
     private static Task<CoreWebView2Environment>? _environment;
 
     /// <summary>The web engine, started when it's first needed.</summary>
@@ -351,10 +391,9 @@ internal sealed class SignInWindow
 
     private void ShowAddress(string? address)
     {
-        // The plain form, in which a look-alike letter from another alphabet can't hide.
-        var host = Uri.TryCreate(address, UriKind.Absolute, out var u) && u.Scheme == "https" ? u.IdnHost : null;
+        var host = AiSites.HostShown(address);
         _address.Text = host ?? "Opening…";
-        _address.ToolTip = host == null ? null : $"https://{host}{u!.AbsolutePath}";
+        _address.ToolTip = host != null && new Uri(address!) is var u ? $"https://{u.IdnHost}{u.AbsolutePath}" : null;
         _lock.Content = host == null ? null : Icons.Make("lock", 11, Ui.Secondary);
         _window.Title = host == null ? _title : $"{host} · {_title}";
     }

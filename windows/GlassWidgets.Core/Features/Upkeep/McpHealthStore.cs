@@ -77,7 +77,8 @@ public sealed class McpHealthStore : WidgetStore
         var place = chosen ?? folders.FirstOrDefault() ?? Folders.Home;
         if (!Directory.Exists(place)) { Publish(() => (Checking, Problem) = (false, "That folder is gone")); return; }
         Publish(() => Checking = true);
-        var reply = await Shell.Run(tool, ["mcp", "list"], place, timeout: 90);
+        // A project's own node.exe mustn't stand in for the real one, and cmd would look there first.
+        var reply = await Shell.Run(tool, ["mcp", "list"], place, new() { ["NoDefaultCurrentDirectoryInExePath"] = "1" }, timeout: 90);
         var found = reply is { Ok: true } ? Parse(reply.Out) : null;
         Publish(() =>
         {

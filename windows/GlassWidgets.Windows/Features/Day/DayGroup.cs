@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Media;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -51,6 +52,12 @@ internal static class DayWindows
             if (e.Mode == PowerModes.Suspend) AppHost.Post(DaySystem.Slept);
             else if (e.Mode == PowerModes.Resume) AppHost.Post(() => { Forget(); DaySystem.Woke(); });
         };
+        // Windows only says Resume to someone at the PC itself. Whoever wakes it over the network and signs in from afar is
+        // heard here, or no timer would ring for them.
+        SystemEvents.SessionSwitch += (_, e) =>
+        {
+            if (e.Reason is SessionSwitchReason.SessionUnlock or SessionSwitchReason.ConsoleConnect or SessionSwitchReason.RemoteConnect) AppHost.Post(() => { if (DaySystem.Asleep) { Forget(); DaySystem.Woke(); } });
+        };
         SystemEvents.TimeChanged += (_, _) => AppHost.Post(() => { Forget(); DaySystem.RaiseClockChanged(); });
         SystemEvents.UserPreferenceChanged += (_, e) =>
         {
@@ -63,6 +70,13 @@ internal static class DayWindows
     {
         TimeZoneInfo.ClearCachedData();
         CultureInfo.CurrentCulture.ClearCachedData();
+        // WPF keeps handing the UI thread the culture it had, so it needs the new one put in its place. A thread that
+        // takes nothing along from this one has it.
+        CultureInfo? fresh = null;
+        var thread = new Thread(() => fresh = CultureInfo.CurrentCulture) { IsBackground = true };
+        thread.UnsafeStart();
+        thread.Join();
+        CultureInfo.CurrentCulture = fresh!;
     }
 
     /// <summary>A sound of its own beside the notification's, because Do not disturb silences that one, and a timer is

@@ -50,6 +50,8 @@ internal sealed class AudioSwitcherStore : WidgetStore
         CoreAudio? old = null;
         lock (_gate) { _wanted = active; if (!active) (old, _audio) = (_audio, null); }
         if (old != null) _ = Task.Run(() => Close(old));
+        // Nobody listened while it was covered, and this look is also what starts listening again.
+        if (active) RefreshNow();
     }
 
     /// <summary>One job at a time, so a connection is never closed under someone's feet.</summary>

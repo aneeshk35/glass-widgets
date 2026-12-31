@@ -122,9 +122,14 @@ public static class Worktrees
     {
         var o = await git.Ask(tree, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], 60);
         if (!LocalGit.Sure(o)) return Unsure;
+        // Files git was told to overlook (skip-worktree, assume-unchanged) can be changed without a word in its status.
+        var overlooked = await git.Ask(tree, ["ls-files", "-v", "-z"], 60);
+        if (!LocalGit.Sure(overlooked)) return Unsure;
         var count = 0;
         try
         {
+            foreach (var entry in overlooked!.Out.Split('\0').Where(e => e.Length > 2 && (e[0] == 'S' || char.IsAsciiLetterLower(e[0]))))
+                if (File.Exists(Here(entry[2..])) && Own(entry[2..])) return "has its own " + CodePath.Name(entry[2..]);
             foreach (var entry in o!.Out.Split('\0', StringSplitOptions.RemoveEmptyEntries))
             {
                 if (!entry.EndsWith('/')) { if (!IsRemade(entry) && Own(entry)) return "has its own " + CodePath.Name(entry); continue; }

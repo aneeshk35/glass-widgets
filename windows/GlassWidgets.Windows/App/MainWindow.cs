@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -151,12 +152,15 @@ internal sealed class LivePage : ContentControl
     public LivePage(WidgetManager m, Func<UIElement> make)
     {
         Focusable = false;
+        var late = false;
         void Fill()
         {
-            // Not under a slider that's being dragged or a menu that's open.
-            if (Mouse.Captured is DependencyObject held && IsAncestorOf(held)) return;
+            // Not under a slider that's being dragged or a menu that's open; right after instead.
+            if (Mouse.Captured is DependencyObject held && IsAncestorOf(held)) { late = true; return; }
+            late = false;
             Content = make();
         }
+        AddHandler(LostMouseCaptureEvent, new MouseEventHandler((_, _) => { if (late) Dispatcher.BeginInvoke(Fill); }), true);
         Loaded += (_, _) => m.Changed += Fill;
         Unloaded += (_, _) => m.Changed -= Fill;
         Content = make();
@@ -291,14 +295,22 @@ internal sealed class WidgetsPage : StackPanel
             var summary = O.Text(f.Spec.Summary, 12);
             summary.MinHeight = summary.LineHeight * 2;
             var needs = new WrapPanel { MinHeight = 22 };
-            foreach (var n in f.Spec.Needs) needs.Children.Add(Badge(n));
+            foreach (var n in f.Spec.Needs) needs.Children.Add(Badge(n, n.Id == "school" ? ((Features.School.SchoolWorkStore)f.Shared).Connection != null : n.NeededKey is { } k && Secrets.Has(k)));
+            if (f.Spec.Needs.Any(n => n.NeededTool != null) && !AppPaths.IsTemporary) FindTools(needs);
             Child = W.Stack(0, _preview, new Border { Padding = new Thickness(13, 11, 13, 11), Child = W.Stack(7, head, summary, needs) });
             Loaded += (_, _) => Update();
         }
 
-        private Border Badge(Need n)
+        /// <summary>In the background: a folder on the PATH can be on a network drive that takes seconds to answer.</summary>
+        private async void FindTools(WrapPanel badges)
         {
-            var ready = n.Id == "school" ? ((Features.School.SchoolWorkStore)_f.Shared).Connection != null : n.NeededKey is { } k ? Secrets.Has(k) : n.NeededTool is { } t && !AppPaths.IsTemporary && Shell.Which(t.Id) != null;
+            var needs = _f.Spec.Needs;
+            var found = await Task.Run(() => needs.Select(n => n.NeededTool is { } t && Shell.Which(t.Id) != null).ToList());
+            for (var i = 0; i < needs.Length; i++) if (found[i]) { badges.Children.RemoveAt(i); badges.Children.Insert(i, Badge(needs[i], true)); }
+        }
+
+        private Border Badge(Need n, bool ready)
+        {
             var words = Ui.Text(ready ? $"{n.NeededKey?.Title ?? n.NeededTool?.Title ?? "Your school"} is ready" : n.Title, 10.5, ready ? O.Good : Ui.Secondary, FontWeights.SemiBold);
             Action? go = ready ? null : n.NeededTool is { } tool ? () => OpenIn.Url(tool.Website) : n.NeededKey != null || n.Id is "signIn" or "school" ? () => App.ShowMain("accounts")
                 : n.Id == "paired" ? App.ShowDevices : _f.Options != null ? () => OptionsWindow.Show(_f) : null;

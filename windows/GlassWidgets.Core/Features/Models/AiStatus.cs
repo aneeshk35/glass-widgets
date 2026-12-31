@@ -174,7 +174,7 @@ public sealed class AiStatusStore : WidgetStore
         if (Health.Count == 0) return "Checking";
         if (Worst is { } worst) return worst.Health.Title ?? $"{Title(worst.Service)} reports trouble";
         if (UnknownCount == Services.Count) return CheckedAt is { } at ? $"Couldn't check. Last reply {ModelsWords.Ago(at, now)}." : "Couldn't check. No reply yet.";
-        if (UnknownCount > 0) return "The others are working";
+        if (UnknownCount > 0) return Resting == null ? "The others are working" : $"{UnknownCount} didn't reply";
         return Resting is { } s ? $"{Title(s)} has planned upkeep" : "All working";
     }
 

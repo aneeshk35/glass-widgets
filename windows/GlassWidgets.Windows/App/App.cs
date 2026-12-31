@@ -51,12 +51,20 @@ internal sealed class App : System.Windows.Application
         AppHost.Post = a => Dispatcher.BeginInvoke(a);
         AppHost.OnUi = Dispatcher.CheckAccess;
         Secrets.Protector = new Native.DpapiProtector();
+        // Widgets don't take the keyboard, and a menu opened behind another program's back never hears of clicks elsewhere.
+        // It has to come to the front itself, or it stays open.
+        EventManager.RegisterClassHandler(typeof(System.Windows.Controls.ContextMenu), System.Windows.Controls.ContextMenu.OpenedEvent, new RoutedEventHandler((menu, _) =>
+        {
+            if (!Windows.OfType<Window>().Any(w => w.IsActive) && PresentationSource.FromVisual((System.Windows.Media.Visual)menu) is System.Windows.Interop.HwndSource s) Native.SetForegroundWindow(s.Handle);
+        }));
     }
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         Prepare();
+        // Every widget with a date in it needs the new time zone after a trip.
+        Features.Day.DayWindows.Watch();
         DispatcherUnhandledException += OnUnhandledException;
         var settings = AppSettings.Load();
         Link = new LinkService(new LinkOptions
@@ -71,8 +79,9 @@ internal sealed class App : System.Windows.Application
         Link.PairingRequested += () => Dispatcher.BeginInvoke(ShowDevices);
         Link.ClipReceived += item => Dispatcher.BeginInvoke(() =>
         {
-            // ShowBalloonTip throws on empty text, and nothing stops a peer from sending an empty clip.
-            var body = !string.IsNullOrWhiteSpace(item.Text) ? Preview(item.Text) : item.Png != null ? "An image is ready to copy" : null;
+            // Nothing stops a peer from sending an empty clip.
+            // Not the text itself: what someone copied may be a password, and Windows keeps notifications.
+            var body = !string.IsNullOrWhiteSpace(item.Text) ? "Text is ready to copy" : item.Png != null ? "An image is ready to copy" : null;
             if (body != null) Notify($"From {item.Device}", body);
         });
         var manager = new WidgetManager(settings);
@@ -99,13 +108,6 @@ internal sealed class App : System.Windows.Application
     /// </summary>
     private static void FollowLink() { if (LinkWidgets.Any(k => WidgetManager.Current?.IsOn(k) == true) || Link?.Devices.Count > 0) StartLink(); }
     public static void StartLink() { if (_linkRunning || Link == null) return; _linkRunning = true; Link.Start(); }
-
-    private static string Preview(string text)
-    {
-        if (text.Length <= 120) return text;
-        var cut = char.IsHighSurrogate(text[119]) ? 119 : 120;   // don't split an emoji in half
-        return text[..cut] + "…";
-    }
 
     /// <summary>A small message from the tray icon. Never put anything private in it: it can show on the lock screen.</summary>
     public static void Notify(string title, string body)
@@ -159,8 +161,10 @@ internal sealed class App : System.Windows.Application
 
     private void CreateTray()
     {
-        _tray = new Forms.NotifyIcon { Icon = MakeIcon(), Text = "Glass Widgets", Visible = true };
+        var light = LightTaskbar;
+        _tray = new Forms.NotifyIcon { Icon = MakeIcon(light), Text = "Glass Widgets", Visible = true };
         _tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) ShowMain(); };
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += (_, _) => AppHost.Post(() => { if (light != LightTaskbar && _tray is { } t) t.Icon = MakeIcon(light = !light); });
         var menu = new Forms.ContextMenuStrip();
         menu.Opening += (_, _) => BuildMenu(menu);
         BuildMenu(menu);
@@ -170,7 +174,7 @@ internal sealed class App : System.Windows.Application
     private void BuildMenu(Forms.ContextMenuStrip menu)
     {
         if (WidgetManager.Current is not { } m) return;
-        menu.Items.Clear();
+        foreach (var old in menu.Items.Cast<Forms.ToolStripItem>().ToList()) old.Dispose();      // takes it out of the menu too
         Forms.ToolStripMenuItem Item(string title, Action onClick, bool on = false)
         {
             var i = new Forms.ToolStripMenuItem(title) { Checked = on };
@@ -194,32 +198,40 @@ internal sealed class App : System.Windows.Application
         menu.Items.Add(Item("Quit Glass Widgets", Shutdown));
     }
 
-    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", ApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 
     public static bool StartsWithWindows
     {
         get
         {
+            // Only this copy counts: after the app was moved, the old path starts nothing. And Task Manager can turn it off (an odd first byte).
             using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey);
-            return key?.GetValue("GlassWidgets") != null;
+            using var allowed = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(ApprovedKey);
+            return key?.GetValue("GlassWidgets") is string s && s.Contains(Environment.ProcessPath ?? "", StringComparison.OrdinalIgnoreCase)
+                && !(allowed?.GetValue("GlassWidgets") is byte[] { Length: > 0 } b && b[0] % 2 == 1);
         }
         set
         {
             using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey);
             if (value) key.SetValue("GlassWidgets", $"\"{Environment.ProcessPath}\" --quiet");
             else key.DeleteValue("GlassWidgets", false);
+            if (!value) return;
+            using var allowed = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(ApprovedKey, writable: true);
+            allowed?.DeleteValue("GlassWidgets", false);
         }
     }
 
-    /// <summary>A 2x2 grid of rounded squares, like the Mac menu bar icon.</summary>
-    private static Icon MakeIcon()
+    private static bool LightTaskbar => Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme", 0) is 1;
+
+    /// <summary>A 2x2 grid of rounded squares, like the Mac menu bar icon. White can't be seen on a light taskbar.</summary>
+    private static Icon MakeIcon(bool light)
     {
         using var bmp = new Bitmap(32, 32);
         using (var g = Graphics.FromImage(bmp))
         {
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             g.Clear(System.Drawing.Color.Transparent);
-            using var brush = new SolidBrush(System.Drawing.Color.White);
+            using var brush = new SolidBrush(light ? System.Drawing.Color.FromArgb(32, 32, 34) : System.Drawing.Color.White);
             foreach (var (x, y) in new[] { (3, 3), (17, 3), (3, 17), (17, 17) })
             {
                 using var path = new System.Drawing.Drawing2D.GraphicsPath();

@@ -231,9 +231,10 @@ internal sealed class NextTicketView(NextTicketStore store) : OpsView<NextTicket
     protected override UIElement Build()
     {
         if (Store.CheckedAt == null) return W.Frame(Header(), Hint(Store.Problem));
-        var note = Store.Missing is { } m ? $"{m.Service}: {char.ToLowerInvariant(m.Short[0])}{m.Short[1..]}" : Store.Total > 1 ? $"{Store.Total}{(Store.More ? "+" : "")} open" : "";
+        var note = Store.Missing is { } m ? $"{m.Service}: {char.ToLowerInvariant(m.Short[0])}{m.Short[1..]}" : Store.Partial ? "Some are hidden" : Store.Total > 1 ? $"{Store.Total}{(Store.More ? "+" : "")} open" : "";
         var header = Header(note, Store.Missing?.NeedsYou == true, Store.Missing?.Text);
-        if (Store.Tickets.Count == 0) return W.Frame(header, Store.Missing != null ? Hint(Store.Missing) : W.Empty("check", "Nothing assigned to you", "New issues show up here when someone assigns them."));
+        if (Store.Tickets.Count == 0) return W.Frame(header, Store.Missing != null ? Hint(Store.Missing) : W.Empty("check", "Nothing assigned to you",
+            Store.Partial ? "But GitHub hid some repositories. An organization may want you to sign in again." : "New issues show up here when someone assigns them."));
         var now = DateTime.UtcNow;
         var body = new DockPanel { LastChildFill = false };
         var first = First(Store.Tickets[0], now);

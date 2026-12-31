@@ -21,6 +21,18 @@ public static class AiSites
         AiSite.Claude => "https://claude.ai/login", AiSite.ChatGpt => "https://chatgpt.com/auth/login", AiSite.Grok => "https://accounts.x.ai/sign-in?redirect=grok-com", _ => "https://cursor.com/dashboard",
     };
 
+    /// <summary>
+    /// The site of an address, for the bar above a page; null when it isn't a normal web page. In the plain form, in
+    /// which a look-alike letter from another alphabet can't hide. A long one loses its beginning: the end says whose
+    /// site it is, and "claude.ai.login.example.com" must not read as "claude.ai…".
+    /// </summary>
+    public static string? HostShown(string? address)
+    {
+        const int most = 28;        // what fits when the window is at its narrowest
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var u) || u.Scheme != "https") return null;
+        return u.IdnHost.Length <= most ? u.IdnHost : "…" + u.IdnHost[^(most - 1)..];
+    }
+
     /// <summary>What the app window says this service can show.</summary>
     public static string Summary(this AiSite s) => s switch
     {

@@ -35,13 +35,23 @@ internal sealed class AppSettings
         Save();
     }
 
+    /// <summary>Without anything a damaged or hand-edited file can hold that the rest of the app doesn't expect.</summary>
+    private AppSettings Checked()
+    {
+        Enabled = [.. (Enabled ?? []).Where(k => k != null).Distinct()];
+        Positions = (Positions ?? []).Where(p => p.Value is { Length: 2 }).ToDictionary();
+        LookOverrides ??= [];
+        SimpleFont ??= "thin";
+        return this;
+    }
+
     /// <summary>Version 0.1 had three widgets under other names, and saved places with the soft edge included.</summary>
     private AppSettings Upgraded()
     {
         if (Version >= 2) return this;
         static string Now(string old) => old switch { "drop" => "dropShelf", "status" => "peerStatus", _ => old };
         Enabled = [.. Enabled.Select(Now).Distinct()];
-        Positions = Positions.Where(p => p.Value is { Length: 2 }).ToDictionary(p => Now(p.Key), p => new[] { p.Value[0] + GlassPanel.Edge, p.Value[1] + GlassPanel.Edge });
+        Positions = Positions.ToDictionary(p => Now(p.Key), p => new[] { p.Value[0] + GlassPanel.Edge, p.Value[1] + GlassPanel.Edge });
         Version = 2;
         Save();
         return this;
@@ -89,7 +99,7 @@ internal sealed class AppSettings
     {
         try
         {
-            if (File.Exists(FilePath)) return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) is { } saved ? saved.Upgraded() : new AppSettings { Version = 2 };
+            if (File.Exists(FilePath)) return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) is { } saved ? saved.Checked().Upgraded() : new AppSettings { Version = 2 };
         }
         catch
         {
@@ -99,26 +109,5 @@ internal sealed class AppSettings
         return new AppSettings { Version = 2 };
     }
 
-    /// <summary>
-    /// Writes a temp file, flushes it to disk, then swaps it in, so a crash or power cut mid-save leaves the
-    /// previous settings intact instead of a truncated file that Load would silently replace with defaults.
-    /// </summary>
-    public void Save()
-    {
-        var tmp = FilePath + ".tmp";
-        try
-        {
-            System.IO.Directory.CreateDirectory(Directory);
-            using (var stream = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
-            {
-                JsonSerializer.Serialize(stream, this, Json);
-                stream.Flush(flushToDisk: true);
-            }
-            File.Move(tmp, FilePath, overwrite: true);
-        }
-        catch
-        {
-            try { File.Delete(tmp); } catch { }
-        }
-    }
+    public void Save() => AppPaths.WriteSafely(FilePath, JsonSerializer.SerializeToUtf8Bytes(this, Json));
 }

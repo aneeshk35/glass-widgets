@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net.NetworkInformation;
 using GlassLink;
+using GlassWidgets.Features.LocalCode;
 
 namespace GlassWidgets.Windows;
 
@@ -46,7 +47,10 @@ internal sealed class WindowsStatus : IStatusProvider
         {
             foreach (var nic in NetworkInterface.GetAllNetworkInterfaces().Where(n =>
                          n.OperationalStatus == OperationalStatus.Up &&
-                         n.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel)))
+                         n.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) &&
+                         // What goes through a VPN or a virtual switch also goes through the real adapter, and would count twice.
+                         !ConnectionProbe.IsTunnel((int)n.NetworkInterfaceType, n.Description + " " + n.Name) &&
+                         !n.Description.Contains("Hyper-V Virtual Ethernet", StringComparison.OrdinalIgnoreCase)))
             {
                 try
                 {

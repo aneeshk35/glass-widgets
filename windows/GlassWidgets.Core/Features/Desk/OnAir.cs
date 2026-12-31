@@ -95,6 +95,14 @@ public sealed class AirSwitch(bool announced)
         return _announced = _seen;
     }
 
+    /// <summary>Nobody will be watching any more. True when "went live" was announced and "done" is still owed.</summary>
+    public bool Stop()
+    {
+        var owed = _announced;
+        (_announced, _seen, _since) = (false, false, DateTime.MaxValue);
+        return owed;
+    }
+
     /// <summary>How long until Step has something to say if nothing changes, or null.</summary>
     public TimeSpan? Due(DateTime now)
     {

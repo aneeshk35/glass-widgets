@@ -193,7 +193,13 @@ internal static class W
     public static Ellipse PulsingDot()
     {
         var e = Dot(Ui.Primary, 7);
-        if (Ui.Motion) e.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, 0.25, TimeSpan.FromSeconds(0.8)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
+        if (!Ui.Motion) return e;
+        var pulse = new DoubleAnimation(1, 0.25, TimeSpan.FromSeconds(0.8)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever };
+        // Every step redraws the whole see-through window, so a few a second are enough.
+        Timeline.SetDesiredFrameRate(pulse, 20);
+        e.Loaded += (_, _) => e.BeginAnimation(UIElement.OpacityProperty, pulse);
+        // Views are redrawn all the time, and a dot that was replaced would keep pulsing until memory is next cleaned up.
+        e.Unloaded += (_, _) => e.BeginAnimation(UIElement.OpacityProperty, null);
         return e;
     }
 

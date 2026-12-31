@@ -65,6 +65,8 @@ public sealed class WeatherStore : WidgetStore
         if (!active) return;
         DaySystem.Watch();
         DaySystem.ClockChanged += RefreshNow;
+        // "Rain in 25 min" is from before it was covered.
+        Publish(() => { });
         // A place chosen while the widget was covered shouldn't wait for the timer.
         if (Where != null && Latest == null) RefreshNow();
     }

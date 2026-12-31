@@ -183,6 +183,9 @@ public sealed class AiLimitsStore : WidgetStore
         try { await _signIns.Visit(site); }
         catch (Exception e) { Log.Error("AiLimits visit", e); Tell("The sign-in window couldn't open. Try again."); }
         finally { _signingIn.Remove(site); Publish(() => { }); }
+        // A check that began before the person answered would only bring the old answer.
+        _turn[site] = _turn.GetValueOrDefault(site) + 1;
+        _accounts[site] = Account(site) with { Checking = false };
         CheckNow(site);
     }
 
@@ -191,13 +194,14 @@ public sealed class AiLimitsStore : WidgetStore
         if (IsSample || _signIns == null) return;
         _turn[site] = _turn.GetValueOrDefault(site) + 1;
         _accounts[site] = new AiAccount();
-        SaveState(site);
+        // Saved as signed out only once it's cleared: if the app quits before that, the sign-in is still there.
+        Save(site.Id() + ".status", "attention");
         Publish(() => Message = null);
         var ok = false;
         try { ok = await _signIns.SignOut(site); }
         catch (Exception e) { Log.Error("AiLimits sign out", e); }
         // The numbers are gone either way, but a sign-in that's still stored has to be said.
-        if (ok) return;
+        if (ok) { SaveState(site); return; }
         Publish(() => { _accounts[site] = new AiAccount(AiAccountState.SignInAgain); SaveState(site); });
         Tell($"Couldn't clear the {site.Title()} sign-in from this PC. Try Sign out again.");
     }
@@ -235,7 +239,8 @@ public sealed class AiLimitsStore : WidgetStore
         {
             var used = w.Fraction(now) ?? 0;
             var text = Usage.Describe(w, now, culture, zone);
-            if (now - at >= Usage.Old && used < 0.999 && !w.HasReset(now)) text = $"{(w.Used == null ? text : Format.Percent(used))} · {DateText.Short(at!.Value, now)} ago";
+            // A limit that's hit until a known time still is; without one, nobody knows.
+            if (now - at >= Usage.Old && (used < 0.999 || w.ResetsAt == null) && !w.HasReset(now)) text = $"{(w.Used == null || used >= 0.999 ? text : Format.Percent(used))} · {DateText.Short(at!.Value, now)} ago";
             // Every ChatGPT number comes from Codex; ChatGPT chat itself has no meter.
             if (site == AiSite.ChatGpt) text = "Codex " + (text.StartsWith("Limit") || text.StartsWith("Just") ? char.ToLowerInvariant(text[0]) + text[1..] : text);
             return new LimitLine(used, text, used >= 0.999 ? LineTone.Strong : LineTone.Normal);
@@ -262,7 +267,11 @@ public sealed class AiLimitsStore : WidgetStore
     {
         var worst = Shown.Select(s => (Site: s, Window: Usage.Tightest(Numbers(s, now).Windows.Where(w => !w.HasReset(now)), now))).Where(x => x.Window != null).OrderByDescending(x => x.Window!.Fraction(now)).FirstOrDefault();
         if (worst.Window?.Fraction(now) is { } used)
-            return new($"{Math.Round(used * 100, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture)}", $"{worst.Site.Title()} used", "%", new Art.Ring(used), used >= 0.85);
+        {
+            // Like the detailed look, old numbers say so.
+            var old = Numbers(worst.Site, now).At is { } at && now - at >= Usage.Old ? $" · {DateText.Short(at, now)} ago" : " used";
+            return new($"{Math.Round(used * 100, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture)}", worst.Site.Title() + old, "%", new Art.Ring(used), used >= 0.85);
+        }
         var signedIn = Shown.Where(s => Account(s).State == AiAccountState.SignedIn).ToList();
         var caption = Shown.Count == 0 ? "no services shown" : signedIn.Count == 0 ? "sign in for limits" : signedIn.Any(s => Account(s).Problem != null) ? "couldn't read usage" : signedIn.Any(s => Account(s).Updated == null) ? "checking" : "no usage yet";
         return new("", caption, Art: new Art.Icon("gauge"));

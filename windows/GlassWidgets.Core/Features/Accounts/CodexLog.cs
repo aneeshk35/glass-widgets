@@ -19,12 +19,14 @@ public static class CodexLog
             if (!root.Exists) return null;
             // A resumed session keeps writing to its first file, in the folder of the day it started, so look back a while.
             var days = Numbered(root).SelectMany(Numbered).SelectMany(Numbered).Take(45);
-            var files = days.SelectMany(d => d.EnumerateFiles("rollout-*.jsonl")).OrderByDescending(f => f.LastWriteTimeUtc).Take(4);
+            var all = days.SelectMany(d => d.EnumerateFiles("rollout-*.jsonl")).ToList();
+            // Windows only puts the time of a change on a file once it's closed, and Codex keeps the file of a running
+            // session open. So the sessions that started last (their names begin with the time) are read too, and the
+            // times inside decide.
+            var files = all.OrderByDescending(f => f.LastWriteTimeUtc).Take(4).Concat(all.OrderByDescending(f => f.Name, StringComparer.Ordinal).Take(4)).DistinctBy(f => f.FullName);
             Found? best = null;
             foreach (var f in files)
             {
-                // Files are newest first: an older one can't hold newer numbers.
-                if (best != null && f.LastWriteTimeUtc <= best.At) break;
                 if (Newest(TailLines(f.FullName)) is { } found && (best == null || found.At > best.At)) best = found;
             }
             if (best == null || best.At > now.AddMinutes(5)) return null;

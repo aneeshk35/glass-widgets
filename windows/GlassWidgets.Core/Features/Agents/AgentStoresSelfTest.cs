@@ -284,6 +284,8 @@ internal sealed class AgentSpendSelfTest : SelfTest
         Check(rates?["claude-tier-9"] is { Above: 100_000, Long.Output: 10 } && rates["gpt-9"].Base.Write5 == 2, "price list tiers");
         var saved = System.Text.Json.JsonSerializer.Deserialize<SpendPrices.Saved>(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new SpendPrices.Saved(DateTime.UnixEpoch, "x", rates!)));
         Check(saved?.Rates["claude-tier-9"] == rates!["claude-tier-9"] && saved.Checked == DateTime.UnixEpoch, "the price list survives saving");
+        rates = SpendPrices.Parse(J.Parse("""{"anthropic":{"models":{}},"openai":{"models":{"gpt-9":{"cost":{"input":2,"output":8}},"gpt-9-2026-01-02":{"cost":{"input":5,"output":15}},"gpt-8-2026-01-02":{"cost":{"input":1,"output":3}}}}}"""));
+        Check(rates?["gpt-9"].Base.Output == 8 && rates["gpt-8"].Base.Output == 3, "an old dated version doesn't set the price of the plain name");
         Check(SpendPrices.Parse(J.Parse("""{"x":1}""")) == null && SpendPrices.Parse(J.Parse("<html>")) == null, "a strange reply is ignored");
     }
 

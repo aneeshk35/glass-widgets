@@ -143,7 +143,8 @@ public sealed partial class SpendPrices
         {
             var models = all.Get(provider, "models");
             if (!models.IsObject) return null;
-            foreach (var model in models.Members)
+            // Dated versions first, so an old one's price never replaces what the plain name costs now.
+            foreach (var model in models.Members.OrderBy(m => Plain(m.Name) == m.Name))
             {
                 var cost = model.Value.Get("cost");
                 if (PriceOf(cost, provider) is not { } price || !price.IsSane()) continue;

@@ -6,7 +6,7 @@ namespace GlassWidgets.Features.Day;
 public sealed class IcsBudget(int steps)
 {
     public int Left { get; private set; } = steps;
-    public bool Spend() => --Left >= 0;
+    public bool Spend(int amount = 1) => Left >= 0 && (Left -= amount) >= 0;
 }
 
 /// <summary>A repeating rule (RRULE, RFC 5545) worked out in the event's own wall-clock time.</summary>
@@ -20,6 +20,8 @@ public sealed class IcsRule
     private (int Which, DayOfWeek Day)[] _days = [];
     private int[] _monthDays = [], _months = [], _positions = [];
     private DayOfWeek _weekStart = DayOfWeek.Monday;
+    /// <summary>What one period costs. A rule can name every day of the year by its number.</summary>
+    private int _cost = 1;
 
     /// <summary>The last moment, in the rule's own words: "20260401T000000Z" or a date.</summary>
     public IcsTime? Until { get; private set; }
@@ -50,7 +52,7 @@ public sealed class IcsRule
                 case "BYDAY":
                     var days = values.Select(Day).ToList();
                     if (days.Contains(null)) return null;
-                    r._days = [.. days.Select(d => d!.Value)];
+                    r._days = [.. days.Select(d => d!.Value).Distinct()];
                     break;
                 case "BYMONTHDAY": if (Numbers(values, 31) is not { } md) return null; r._monthDays = md; break;
                 case "BYMONTH": if (Numbers(values, 12) is not { } mo || mo.Any(m => m < 0)) return null; r._months = mo; break;
@@ -58,8 +60,11 @@ public sealed class IcsRule
                 // One value only repeats the time the event starts at anyway.
                 case "BYHOUR" or "BYMINUTE" or "BYSECOND": if (values.Length > 1) return null; break;
                 case "BYWEEKNO" or "BYYEARDAY": return null;
+                // Another calendar's months (RFC 7529), or the 30th for the 31st.
+                case "RSCALE" or "SKIP": if (values[0].ToUpperInvariant() is not ("GREGORIAN" or "OMIT")) return null; break;
             }
         }
+        r._cost += (r._days.Length + r._monthDays.Length * Math.Max(1, r._months.Length)) / 8;
         return known ? r : null;
     }
 
@@ -67,7 +72,7 @@ public sealed class IcsRule
     private static int[]? Numbers(string[] values, int most)
     {
         var n = values.Select(Number).ToList();
-        return n.All(v => v is { } x && x != 0 && Math.Abs(x) <= most) ? [.. n.Select(v => v!.Value)] : null;
+        return n.All(v => v is { } x && x != 0 && Math.Abs(x) <= most) ? [.. n.Select(v => v!.Value).Distinct()] : null;
     }
 
     /// <summary>"TU" is every Tuesday (0), "2TU" the second, "-1TU" the last.</summary>
@@ -95,7 +100,7 @@ public sealed class IcsRule
         // A rule that counts has to be counted from its start; any other can begin close to `from`.
         for (var period = _count == null ? Math.Max(0, Periods(start, from) - 1) : 0; ; period++)
         {
-            if (!budget.Spend()) yield break;
+            if (!budget.Spend(_cost)) yield break;
             if (First(start, period * _interval) is not { } first || first > to) yield break;
             foreach (var day in Dates(start, first))
             {
@@ -199,8 +204,10 @@ public readonly record struct IcsTime(DateTime Wall, bool IsDate, bool IsUtc, st
             for (var i = at; i < at + length; i++) { if (i >= s.Length || !char.IsAsciiDigit(s[i])) return null; n = n * 10 + s[i] - '0'; }
             return n;
         }
-        if (Part(s, 0, 4) is not { } y || Part(s, 4, 2) is not { } m || Part(s, 6, 2) is not { } d || y is < 1 or > 9990 || m is < 1 or > 12 || d < 1 || d > DateTime.DaysInMonth(y, m)) return null;
-        var day = new DateTime(y, m, d);
+        if (Part(s, 0, 4) is not { } y || Part(s, 4, 2) is not { } m || Part(s, 6, 2) is not { } d || y < 1 || m is < 1 or > 12 || d < 1 || d > DateTime.DaysInMonth(y, m)) return null;
+        // "No end" is written as 9999 and "no start" as 1. A little inside of that there's room to count with them, and
+        // both of these years have a 29 February.
+        var day = new DateTime(Math.Clamp(y, 1600, 8800), m, d);
         if (s.Length == 8) return new(day, true, false);
         if (s[8] is not ('T' or 't') || Part(s, 9, 2) is not { } h || Part(s, 11, 2) is not { } min || h > 24 || min > 59) return null;
         // A leap second counts as the one before it.

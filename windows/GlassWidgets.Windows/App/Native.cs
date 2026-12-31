@@ -11,7 +11,7 @@ internal static class Native
     public const int GWL_EXSTYLE = -20;
     public const int WS_EX_TOOLWINDOW = 0x00000080;
     public const int WS_EX_NOACTIVATE = 0x08000000;
-    public const int WM_WINDOWPOSCHANGING = 0x0046;
+    public const int WM_WINDOWPOSCHANGING = 0x0046, WM_SYSCOMMAND = 0x0112, WM_MOVING = 0x0216, SC_CLOSE = 0xF060;
     public const uint SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002, SWP_NOZORDER = 0x0004, SWP_NOACTIVATE = 0x0010;
     public static readonly IntPtr HWND_BOTTOM = new(1), HWND_TOPMOST = new(-1), HWND_NOTOPMOST = new(-2);
 
@@ -31,12 +31,17 @@ internal static class Native
 
     [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
     [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hWnd, uint flags);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(IntPtr hWnd, char[] text, int max);
     public delegate void WinEventProc(IntPtr hook, uint ev, IntPtr hwnd, int idObject, int idChild, uint thread, uint time);
     [DllImport("user32.dll")] public static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr module, WinEventProc proc, uint process, uint thread, uint flags);
     [DllImport("user32.dll")] public static extern bool UnhookWinEvent(IntPtr hook);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(IntPtr hWnd, char[] text, int max);
+    [DllImport("user32.dll")] private static extern IntPtr GetShellWindow();
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string? type, string? title);
 
     public static string ClassOf(IntPtr hwnd)
     {
@@ -44,8 +49,19 @@ internal static class Native
         return new string(text, 0, Math.Max(0, GetClassNameW(hwnd, text, text.Length)));
     }
 
-    /// <summary>The desktop itself, or the icons on it.</summary>
-    public static bool IsDesktop(IntPtr hwnd) => ClassOf(hwnd) is "WorkerW" or "Progman";
+    /// <summary>
+    /// Whether "Show desktop" (Win+D) has raised the desktop over the windows. `marker` is the title of a window that's
+    /// always at the bottom of the stack: normally the desktop is even lower. Just clicking the wallpaper raises nothing.
+    /// </summary>
+    public static bool DesktopIsRaised(string marker)
+    {
+        const string icons = "SHELLDLL_DefView";
+        // The window that holds the icons: the shell's own, or one Windows made for them.
+        IntPtr shell = GetShellWindow(), desktop = shell != IntPtr.Zero && FindWindowExW(shell, IntPtr.Zero, icons, null) != IntPtr.Zero ? shell : IntPtr.Zero;
+        for (var w = IntPtr.Zero; desktop == IntPtr.Zero && (w = FindWindowExW(IntPtr.Zero, w, "WorkerW", null)) != IntPtr.Zero;)
+            if (IsWindowVisible(w) && FindWindowExW(w, IntPtr.Zero, icons, null) != IntPtr.Zero) desktop = w;
+        return desktop != IntPtr.Zero && FindWindowExW(IntPtr.Zero, desktop, null, marker) != IntPtr.Zero;
+    }
 
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
     /// <summary>A dark title bar, for the app's normal windows.</summary>

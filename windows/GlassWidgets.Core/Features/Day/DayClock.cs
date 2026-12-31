@@ -117,8 +117,10 @@ public static class DaySystem
     public static event Action? ClockChanged;
     public static void RaiseClockChanged() => ClockChanged?.Invoke();
 
-    private static bool _asleep, _ring;
-    private static (string Title, string Body)? _owed;
+    /// <summary>Windows said it's going to sleep and hasn't yet said that the person is back.</summary>
+    public static bool Asleep { get; private set; }
+    private static bool _ring;
+    private static readonly List<(string Title, string Body)> Owed = [];
 
     /// <summary>
     /// Tells the person that a timer ended. A sleeping PC wakes by itself now and then with the screen and sound off,
@@ -126,19 +128,20 @@ public static class DaySystem
     /// </summary>
     public static void Announce(string title, string body, bool ring)
     {
-        if (_asleep) { _owed = (title, body); _ring |= ring; return; }
+        if (Asleep) { Owed.Add((title, body)); _ring |= ring; return; }
         Notify(title, body);
         if (ring) Ring();
     }
 
-    public static void Slept() => _asleep = true;
+    public static void Slept() => Asleep = true;
 
     public static void Woke()
     {
-        _asleep = false;
-        var (owed, ring) = (_owed, _ring);
-        (_owed, _ring) = (null, false);
-        if (owed is { } o) Announce(o.Title, o.Body, ring);
+        var ring = _ring;
+        (Asleep, _ring) = (false, false);
+        foreach (var (title, body) in Owed) Notify(title, body);
+        Owed.Clear();
+        if (ring) Ring();
         RaiseClockChanged();
     }
 

@@ -32,22 +32,29 @@ internal sealed class SystemStore(bool sample, string kind) : WidgetStore(sample
     public override TimeSpan Interval => TimeSpan.FromSeconds(2);
     public override TimeSpan GlanceInterval => TimeSpan.FromSeconds(60);
 
-    public override Task Refresh()
+    private DateTime _read = DateTime.MinValue;
+    /// <summary>Nothing has been read yet.</summary>
+    public bool Waiting => MemoryTotal <= 0;
+
+    public override async Task Refresh()
     {
+        // Speeds are measured between two readings. With none, or one from before the widget was covered, take one now.
+        if (DateTime.UtcNow - _read > Interval * 3) { _reader.Sample(); await Task.Delay(500); }
         var s = _reader.Sample();
-        var disk = 0.0;
-        try { var d = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)!); disk = 1 - (double)d.AvailableFreeSpace / d.TotalSize; } catch (IOException) { }
+        _read = DateTime.UtcNow;
+        var disk = DiskUsed;
+        try { var d = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)!); disk = 1 - (double)d.AvailableFreeSpace / d.TotalSize; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         Publish(() =>
         {
             (Cpu, MemoryUsed, MemoryTotal, DiskUsed, Down, Up) = (s.Cpu, s.MemUsed, s.MemTotal, disk, s.Down, s.Up);
             History.Add(Down);
             if (History.Count > 40) History.RemoveAt(0);
         });
-        return Task.CompletedTask;
     }
 
     public override Glance Glance(DateTime now)
     {
+        if (Waiting) return new("–", "checking");
         if (Kinds[0] == "vitals") return new($"{Math.Round(Cpu * 100)}", "cpu", "%", new Art.Ring(Cpu), Cpu > 0.9);
         var (value, unit) = Format.Bits(Down);
         return new(value, $"{unit} down", Art: new Art.Line([.. History]));
@@ -60,9 +67,9 @@ internal sealed class VitalsView(SystemStore store) : FeatureView<SystemStore>(s
     {
         static StatRow Row(string name, double fraction, string value) { var r = new StatRow(); r.Set(name, fraction, value); return r; }
         return W.Frame(W.HeaderNamed("System vitals", "chip"), W.Stack(5,
-            Row("CPU", Store.Cpu, Format.Percent(Store.Cpu)),
-            Row("RAM", Store.MemoryTotal > 0 ? Store.MemoryUsed / Store.MemoryTotal : 0, NumberFormat.Gb(Store.MemoryUsed)),
-            Row("Disk", Store.DiskUsed, Format.Percent(Store.DiskUsed))));
+            Row("CPU", Store.Cpu, Store.Waiting ? "–" : Format.Percent(Store.Cpu)),
+            Row("RAM", Store.MemoryTotal > 0 ? Store.MemoryUsed / Store.MemoryTotal : 0, Store.Waiting ? "–" : NumberFormat.Gb(Store.MemoryUsed)),
+            Row("Disk", Store.DiskUsed, Store.DiskUsed <= 0 ? "–" : Format.Percent(Store.DiskUsed))));
     }
 }
 
@@ -70,9 +77,10 @@ internal sealed class NetworkView(SystemStore store) : FeatureView<SystemStore>(
 {
     protected override UIElement Build()
     {
-        static UIElement Speed(string icon, double bytes, double size)
+        var waiting = Store.Waiting;
+        UIElement Speed(string icon, double bytes, double size)
         {
-            var (value, unit) = Format.Bits(bytes);
+            var (value, unit) = waiting ? ("–", "") : Format.Bits(bytes);
             return W.Line(5, Icons.Make(icon, 10, Ui.Secondary), W.Number(value, size, Ui.Primary), W.Quiet(unit));
         }
         var spark = W.SparkLine(Store.History);

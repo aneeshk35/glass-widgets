@@ -159,7 +159,7 @@ internal sealed class LocalhostView(LocalhostStore store) : FeatureView<Localhos
         if (s.NoStop != null && s.StopCommand == null) tip += $". {s.NoStop}";
         UIElement? stop = Store.IsStopping(s) ? W.Quiet("Stopping")
             : s.StopCommand is { } command ? LocalParts.CopyChip("Copy stop", command, $"Windows runs this in the background and may start it again. Run “{command}” in PowerShell as administrator to stop it for good.")
-            : s.NoStop == null ? Confirm($"stop.{s.Port}.{s.Address}", "Stop", () => Store.Stop(s), tip: $"Stop {title}") : null;
+            : s.NoStop == null ? Confirm($"stop.{s.Process}.{s.Port}.{s.Address}", "Stop", () => Store.Stop(s), tip: $"Stop {title}") : null;
         var row = W.Row(title, title == s.What ? age : $"{s.What} · {age}", onClick: open, tip: tip, trailing: [LocalParts.CopyIcon($"Copy {s.Url}", s.Url), stop]);
         var port = W.Number($":{s.Port}", 12, s.IsService ? Ui.Secondary : Ui.Primary);
         port.Width = 46;

@@ -39,6 +39,7 @@ internal abstract class FeatureView : ContentControl
     protected virtual TimeSpan? Tick => null;
 
     private readonly Dictionary<string, FrameworkElement> _kept = [];
+    private readonly HashSet<string> _asked = [];
     private bool _live, _queued, _held;
     private DispatcherTimer? _ticker;
 
@@ -61,7 +62,9 @@ internal abstract class FeatureView : ContentControl
     /// <summary>For anything that can't be undone: the first click asks, a second one within a few seconds does it.</summary>
     protected Button Confirm(string key, string title, Action action, string sure = "Sure?", string? tip = null)
     {
-        var b = Keep("confirm." + key, () =>
+        key = "confirm." + key;
+        _asked.Add(key);
+        var b = Keep(key, () =>
         {
             var chip = W.Chip(title, () => { }, tip: tip);
             DateTime? armed = null;
@@ -84,6 +87,7 @@ internal abstract class FeatureView : ContentControl
             };
             return chip;
         });
+        if (b.Tag is ConfirmState old && b.Content is TextBlock words && words.Text == old.Title) words.Text = title;
         // The newest action, so a button kept from an earlier drawing never acts on what was there then.
         b.Tag = new ConfirmState(title, sure, action);
         return b;
@@ -113,9 +117,12 @@ internal abstract class FeatureView : ContentControl
         if (Mouse.Captured is DependencyObject held && held != this && IsAncestorOf(held)) { _held = true; return; }
         var typing = _kept.Values.FirstOrDefault(k => k.IsKeyboardFocused);
         UIElement content;
+        _asked.Clear();
         try { content = Build(); }
         catch (Exception e) { Log.Error(GetType().Name, e); Broken = e; content = W.Hint("This widget hit a problem. It tries again by itself."); }
         if (!ReferenceEquals(Content, content)) Content = content;
+        // Buttons of rows that are gone: their keys hold process ids and the like, so they'd pile up for as long as the app runs.
+        foreach (var gone in _kept.Keys.Where(k => k.StartsWith("confirm.", StringComparison.Ordinal) && !_asked.Contains(k)).ToList()) _kept.Remove(gone);
         if (typing is { IsKeyboardFocused: false }) typing.Focus();
         _ticker?.Stop();
         if (!_live || Tick is not { } every) return;

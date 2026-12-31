@@ -170,11 +170,11 @@ public sealed class SessionIndex(Func<string>? claude = null, Func<string>? code
         {
             if (!Has(line, "\"cwd\""u8) && !Has(line, "\"type\":\"user\""u8)) continue;
             var e = J.Parse(line.Span);
-            if (h.Folder.Length == 0 && e.Get("cwd").Str is { } cwd) h = h with { Folder = cwd };
-            if (h.Prompt == null && e.Get("type").Str == "user" && e.Get("isMeta").Bool != true && e.Get("isSidechain").Bool != true && e.Get("isCompactSummary").Bool != true)
+            if (h.Folder.Length == 0 && e.Get("cwd").Words is { } cwd) h = h with { Folder = cwd };
+            if (h.Prompt == null && e.Get("type").Words == "user" && e.Get("isMeta").Bool != true && e.Get("isSidechain").Bool != true && e.Get("isCompactSummary").Bool != true)
             {
                 var content = e.Get("message", "content");
-                var texts = content.Str is { } s ? [s] : content.Items.Where(b => b.Get("type").Str == "text").Select(b => b.Get("text").Str).OfType<string>();
+                var texts = content.Words is { } s ? [s] : content.Items.Where(b => b.Get("type").Words == "text").Select(b => b.Get("text").Words).OfType<string>();
                 h = h with { Prompt = texts.Select(Typed).FirstOrDefault(t => t != null) };
             }
             if (h.Prompt != null && h.Folder.Length > 0) break;
@@ -187,9 +187,9 @@ public sealed class SessionIndex(Func<string>? claude = null, Func<string>? code
         var t = new Tail();
         foreach (var line in lines.Reverse())
         {
-            if (t.Title == null && Has(line, "\"custom-title\""u8) && J.Parse(line.Span) is var c && c.Get("type").Str == "custom-title") t = t with { Title = Clean(c.Get("customTitle").Str) };
-            else if (t.Generated == null && Has(line, "\"ai-title\""u8) && J.Parse(line.Span) is var a && a.Get("type").Str == "ai-title") t = t with { Generated = Clean(a.Get("aiTitle").Str ?? a.Get("title").Str) };
-            else if (t.Folder == null && Has(line, "\"cwd\""u8)) t = t with { Folder = J.Parse(line.Span).Get("cwd").Str };
+            if (t.Title == null && Has(line, "\"custom-title\""u8) && J.Parse(line.Span) is var c && c.Get("type").Words == "custom-title") t = t with { Title = Clean(c.Get("customTitle").Words) };
+            else if (t.Generated == null && Has(line, "\"ai-title\""u8) && J.Parse(line.Span) is var a && a.Get("type").Words == "ai-title") t = t with { Generated = Clean(a.Get("aiTitle").Words ?? a.Get("title").Words) };
+            else if (t.Folder == null && Has(line, "\"cwd\""u8)) t = t with { Folder = J.Parse(line.Span).Get("cwd").Words };
             if (t.Title != null && t.Folder != null) break;
         }
         return t;
@@ -203,13 +203,13 @@ public sealed class SessionIndex(Func<string>? claude = null, Func<string>? code
             if (Has(line, "\"session_meta\""u8) && J.Parse(line.Span).Get("payload") is var p && p.Get("cwd").Exists)
             {
                 // Started by another chat when `source` is an object.
-                if (h.Id == null) h = h with { Id = p.Get("id").Str, Folder = p.Get("cwd").Str ?? "", Helper = p.Get("source").IsObject };
+                if (h.Id == null) h = h with { Id = p.Get("id").Words, Folder = p.Get("cwd").Words ?? "", Helper = p.Get("source").IsObject };
             }
             else if (h.Prompt == null && (Has(line, "\"user_message\""u8) || Has(line, "\"UserMessage\""u8)))
             {
                 var m = J.Parse(line.Span).Get("payload");
-                if (m.Get("type").Str == "user_message") h = h with { Prompt = Typed(m.Get("message").Str ?? "") };
-                else if (m.Get("item", "type").Str == "UserMessage") h = h with { Prompt = m.Get("item", "content").Items.Select(c => Typed(c.Get("text").Str ?? "")).FirstOrDefault(s => s != null) };
+                if (m.Get("type").Words == "user_message") h = h with { Prompt = Typed(m.Get("message").Words ?? "") };
+                else if (m.Get("item", "type").Words == "UserMessage") h = h with { Prompt = m.Get("item", "content").Items.Select(c => Typed(c.Get("text").Words ?? "")).FirstOrDefault(s => s != null) };
             }
             if (h.Helper || (h.Prompt != null && h.Id != null)) break;
         }
@@ -252,7 +252,7 @@ public sealed class SessionIndex(Func<string>? claude = null, Func<string>? code
         {
             Dictionary<string, string> names = [];
             foreach (var line in Lines(file.FullName, Math.Max(0, file.Length - (1 << 20)), 1 << 20))
-                if (J.Parse(line.Span) is var e && e.Get("id").Str is { } i && Clean(e.Get("thread_name").Str) is { } n) names[i] = n;
+                if (J.Parse(line.Span) is var e && e.Get("id").Words is { } i && Clean(e.Get("thread_name").Words) is { } n) names[i] = n;
             _codexNames = (file.LastWriteTimeUtc, names);
         }
         return _codexNames.Value.Names.GetValueOrDefault(id);

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -530,7 +529,7 @@ internal sealed class DropShelfWidget : LinkView
             if (t.SavedPath is { } path)
             {
                 row.ToolTip = "Show in File Explorer";
-                Ui.OnClick(row, () => Process.Start("explorer.exe", $"/select,\"{path}\""));
+                Ui.OnClick(row, () => OpenIn.Explorer(path));
             }
             stack.Children.Add(row);
             if (t.State == TransferState.Active) stack.Children.Add(new Meter(2.5) { Value = t.Fraction, Margin = new Thickness(0, 4, 0, 0) });

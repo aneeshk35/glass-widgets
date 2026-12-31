@@ -34,8 +34,12 @@ public static class AppPaths
                 s.Write(data);
                 s.Flush(flushToDisk: true);
             }
-            System.IO.File.Move(tmp, path, overwrite: true);
-            return true;
+            // A virus scanner or backup often holds a file for a moment, and Windows then refuses the swap.
+            for (var tries = 0; ; tries++)
+            {
+                try { System.IO.File.Move(tmp, path, overwrite: true); return true; }
+                catch (Exception e) when (tries < 4 && (e is IOException or UnauthorizedAccessException)) { Thread.Sleep(20 << tries); }
+            }
         }
         catch
         {

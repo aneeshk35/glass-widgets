@@ -73,7 +73,8 @@ public static class AgentHook
         try
         {
             // Often a link into a folder of settings kept elsewhere. Writing goes to the real file, so the link survives.
-            if (Directory.Exists(Path.GetDirectoryName(file))) file = new FileInfo(file).ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? file;
+            // On Windows, asking about a file that isn't there is an error.
+            if (File.Exists(file)) file = new FileInfo(file).ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? file;
             var exists = File.Exists(file);
             byte[] before = [];
             if (exists) { if (Folders.Read(file) is not { } text) return new(default, null, Failure.Unreadable); before = text; }
@@ -103,7 +104,8 @@ public static class AgentHook
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            try { if (temp != null) File.Delete(temp); if (backup != null) File.Delete(backup); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
+            // Windows can lose the old file when swapping goes wrong halfway. The backup is then the only copy.
+            try { if (backup != null) { if (File.Exists(file)) File.Delete(backup); else File.Move(backup, file); } if (temp != null) File.Delete(temp); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
             return new(default, null, Failure.CantWrite);
         }
     }

@@ -41,7 +41,7 @@ public static class WidgetCatalog
         new("dropShelf", "Drop shelf", "Drop files here to send them to your other computer", Category.OtherComputer, false, Need.PairedComputer),
         new("peerStatus", "Other computer", "CPU, memory and battery of your other computer", Category.OtherComputer, false, Need.PairedComputer),
         new("nowPlaying", "Now playing", "What's playing in Spotify, your browser or any other player", Category.Everyday, true),
-        new("quickCapture", "Quick capture", "Type a thought and press return", Category.Everyday, true),
+        new("quickCapture", "Quick capture", "Type a thought and press Enter", Category.Everyday, true),
         new("aiLimits", "AI limits", "How much of your AI usage is left, and when it resets", Category.Ai, true, Need.SignIn),
         new("approvalInbox", "Approval Inbox", "Agents waiting on you, with allow and deny", Category.Ai, true, Need.Tool(CommandTool.Claude), Need.AgentHook),
         new("doneNeedsReview", "Done, Needs Review", "Finished agent work you haven't looked at yet", Category.Ai, true),

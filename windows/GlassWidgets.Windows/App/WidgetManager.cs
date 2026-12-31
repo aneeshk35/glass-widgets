@@ -19,6 +19,9 @@ internal sealed class WidgetManager : IDisposable
     private readonly DispatcherTimer _watch = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly Native.WinEventProc _onForeground;
     private readonly IntPtr _hook;
+    private const string Marker = "Glass Widgets: bottom of the desktop";
+    /// <summary>Never seen, always at the bottom of the stack: shows whether the desktop was raised over the windows.</summary>
+    private readonly System.Windows.Interop.HwndSource _marker;
     private bool _previewing, _locked;
     public AppSettings Settings { get; }
 
@@ -31,12 +34,14 @@ internal sealed class WidgetManager : IDisposable
         Current = this;
         SimpleFont.Current = settings.SimpleFont;
         AppHost.IsOn = kind => _windows.ContainsKey(kind) || (_previewing && settings.Enabled.Contains(kind));
-        _watch.Tick += (_, _) => UpdateVisibility();
+        _marker = new(new System.Windows.Interop.HwndSourceParameters(Marker, 0, 0) { WindowStyle = unchecked((int)0x80000000), ExtendedWindowStyle = Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE });     // WS_POPUP, not visible
+        Native.SetWindowPos(_marker.Handle, Native.HWND_BOTTOM, 0, 0, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOMOVE | Native.SWP_NOACTIVATE);
+        _watch.Tick += (_, _) => { FollowDesktop(); UpdateVisibility(); };
         _watch.Start();
-        _onForeground = (_, _, hwnd, _, _, _, _) =>
+        _onForeground = (_, _, _, _, _, _, _) =>
         {
-            var desktop = Native.IsDesktop(hwnd);
-            foreach (var w in _windows.Values) w.OverDesktop = desktop;
+            FollowDesktop();
+            W.Later(0.1, FollowDesktop);        // the desktop is raised a moment after it comes to the front
             UpdateVisibility();
         };
         _hook = Native.SetWinEventHook(3, 3, IntPtr.Zero, _onForeground, 0, 0, 0);      // EVENT_SYSTEM_FOREGROUND, out of context
@@ -48,10 +53,18 @@ internal sealed class WidgetManager : IDisposable
     {
         _watch.Stop();
         Native.UnhookWinEvent(_hook);
+        _marker.Dispose();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnScreens;
         Microsoft.Win32.SystemEvents.SessionSwitch -= OnSession;
         foreach (var w in _windows.Values.ToList()) w.Close();
         _windows.Clear();
+    }
+
+    private void FollowDesktop()
+    {
+        if (_marker.IsDisposed) return;
+        var raised = Native.DesktopIsRaised(Marker);
+        foreach (var w in _windows.Values) w.OverDesktop = raised;
     }
 
     private void OnSession(object sender, Microsoft.Win32.SessionSwitchEventArgs e)
@@ -68,7 +81,12 @@ internal sealed class WidgetManager : IDisposable
     public void ShowEnabled()
     {
         var fresh = !Settings.Enabled.Any(k => Settings.Positions.ContainsKey(PlaceKey(k)));
-        foreach (var spec in WidgetCatalog.All) if (Settings.Enabled.Contains(spec.Id)) Show(spec.Id);
+        // Those with a place first, so the ones that have to look for one see what's taken.
+        foreach (var kind in WidgetCatalog.All.Select(s => s.Id).Where(Settings.Enabled.Contains).OrderBy(k => Saved(k) == null ? 1 : 0).ToList())
+        {
+            // A widget that can't start mustn't keep the app from starting.
+            try { Show(kind, trusted: true); } catch (Exception e) { Log.Error("Show " + kind, e); }
+        }
         if (fresh) Arrange(Arrangement.Right, animated: false, undoable: false);
         AppHost.Notify(AppHost.AnyVisible);
         Changed?.Invoke();
@@ -79,9 +97,9 @@ internal sealed class WidgetManager : IDisposable
         if (FeatureRegistry.Find(kind) == null) return;
         Settings.Enabled.Remove(kind);
         if (on) Settings.Enabled.Add(kind);
-        Settings.Save();
         ArrangeNote = null;
         if (on) { _undo = null; Show(kind); } else Hide(kind);
+        Settings.Save();        // after Show, which picks a new widget's place
         AppHost.Notify(AppHost.AnyVisible);
         UpdateVisibility();
         Changed?.Invoke();
@@ -89,11 +107,19 @@ internal sealed class WidgetManager : IDisposable
 
     private string PlaceKey(string kind) => Settings.IsSimple(kind) ? "simple." + kind : kind;
 
-    private void Show(string kind, Point? near = null)
+    /// <summary>Where a widget was put, if that's on a monitor that's here now.</summary>
+    private Box? Saved(string kind) =>
+        Settings.Positions.TryGetValue(PlaceKey(kind), out var p) && new Box(p[0], p[1], Settings.IsSimple(kind) ? DesktopGrid.Unit : Width(kind), DesktopGrid.Unit) is var f && OnScreen(f) ? f : null;
+
+    /// <summary>`trusted` is for widgets that were all there together, so an overlap is one the person made.</summary>
+    private void Show(string kind, Point? near = null, bool trusted = false)
     {
         if (_windows.ContainsKey(kind) || FeatureRegistry.Find(kind) is not { } feature) return;
         var w = new GlassWindow(feature, Settings.IsSimple(kind), Settings.Tint);
-        if (Settings.Positions.TryGetValue(PlaceKey(kind), out var p) && p.Length == 2 && OnScreen(new Box(p[0], p[1], w.Frame.Width, w.Frame.Height))) w.MoveTo(p[0], p[1]);
+        var saved = Saved(kind);
+        // One that was off may have lost its place to another.
+        var lost = !trusted && saved is { } old && _windows.Values.Any(o => o.Frame.Meets(old));
+        if (saved is { } p && !lost) w.MoveTo(p.X, p.Y);
         else
         {
             var home = near is { } n ? new Box(n.X, n.Y, w.Frame.Width, w.Frame.Height) : (Box?)null;
@@ -103,7 +129,8 @@ internal sealed class WidgetManager : IDisposable
         _windows[kind] = w;
         feature.Shared.Start();
         w.Show();
-        if (near == null && !Settings.Positions.ContainsKey(PlaceKey(kind))) Remember(w);
+        FollowDesktop();
+        if (near == null && (lost || !Settings.Positions.ContainsKey(PlaceKey(kind)))) Remember(w);
     }
 
     private void Hide(string kind)
@@ -117,12 +144,13 @@ internal sealed class WidgetManager : IDisposable
 
     // ---- Look
 
+    /// <summary>Not a change the pages need to hear about: they'd replace the slider being used.</summary>
     public void SetTint(double tint)
     {
+        if (tint == Settings.Tint) return;
         Settings.Tint = tint;
         Settings.Save();
         foreach (var w in _windows.Values) w.SetTint(tint);
-        Changed?.Invoke();
     }
 
     public void SetSimpleLook(bool simple)
@@ -200,12 +228,13 @@ internal sealed class WidgetManager : IDisposable
             var taken = grid.TakenBy(others);
             if ((near is { } at ? grid.Nearest(at, span, taken) : grid.FirstFree(span, taken)) is { } cell) return grid.Frame(cell, span);
         }
-        // Full: a little off the top right corner, so it can be seen and moved.
-        return new Box(screens[0].Right - w.Frame.Width - 24, screens[0].Y + 24, w.Frame.Width, w.Frame.Height);
+        // Full: a little off the top right corner, so it can be seen and moved, and never right on top of another.
+        Box Corner(int i) => new(screens[0].Right - w.Frame.Width - 24 - i % 12 * 28 - i / 12 * 9, screens[0].Y + 24 + i % 12 * 28, w.Frame.Width, w.Frame.Height);
+        return Enumerable.Range(0, 100).Select(Corner).FirstOrDefault(c => !others.Any(o => o.X == c.X && o.Y == c.Y), Corner(0));
     }
 
-    /// <summary>Lines widgets up on the grid. Works while positions are locked too, since it's asked for.</summary>
-    public void Arrange(Arrangement how, IReadOnlyCollection<string>? only = null, bool animated = true, bool undoable = true)
+    /// <summary>Lines widgets up on the grid. Works while positions are locked too, since it's asked for. `gather` brings them all to the main screen.</summary>
+    public void Arrange(Arrangement how, IReadOnlyCollection<string>? only = null, bool animated = true, bool undoable = true, bool gather = false)
     {
         ClosePeek();
         var screens = Screens();
@@ -216,7 +245,7 @@ internal sealed class WidgetManager : IDisposable
         var targets = new Dictionary<string, (int Screen, Box Frame)>();
         foreach (var (grid, i) in grids.Select((g, i) => (g, i)))
         {
-            var mine = moving.Where(k => ScreenOf(_windows[k].Frame, screens) == i).Select(k => new DesktopGrid.Item(k, Span(k), _windows[k].Frame)).ToList();
+            var mine = moving.Where(k => (gather ? 0 : ScreenOf(_windows[k].Frame, screens)) == i).Select(k => new DesktopGrid.Item(k, Span(k), _windows[k].Frame)).ToList();
             foreach (var (k, cell) in grid.Place(mine, how, grid.TakenBy(staying))) targets[k] = (i, grid.Frame(cell, Span(k)));
         }
         // More widgets than fit there: use the other screens.
@@ -240,7 +269,7 @@ internal sealed class WidgetManager : IDisposable
         Changed?.Invoke();
     }
 
-    public void ResetLayout() { Settings.Positions.Clear(); Arrange(Arrangement.Right); }
+    public void ResetLayout() { Settings.Positions.Clear(); Arrange(Arrangement.Right, gather: true); }
 
     /// <summary>The end of a drag: the nearest free grid spot, or just an even position with snapping off.</summary>
     public void Settle(GlassWindow w)
@@ -295,10 +324,11 @@ internal sealed class WidgetManager : IDisposable
     {
         // Each goes to its saved place, or a free spot until its monitor is back.
         _undo = null;
-        foreach (var (kind, w) in _windows)
+        ClosePeek();
+        foreach (var (kind, w) in _windows.OrderBy(p => Saved(p.Key) == null ? 1 : 0).ToList())
         {
-            if (Settings.Positions.TryGetValue(PlaceKey(kind), out var p) && OnScreen(new Box(p[0], p[1], w.Frame.Width, w.Frame.Height))) w.MoveTo(p[0], p[1]);
-            else if (!OnScreen(w.Frame)) { var s = FreeSpot(w, null); w.MoveTo(s.X, s.Y); }
+            if (Saved(kind) is { } p) w.MoveTo(p.X, p.Y);
+            else if (!OnScreen(w.Frame) || _windows.Values.Any(o => o != w && o.Frame.Meets(w.Frame))) { var s = FreeSpot(w, null); w.MoveTo(s.X, s.Y); }
         }
     }));
 
@@ -352,6 +382,7 @@ internal sealed class WidgetManager : IDisposable
         w.Left = Math.Clamp(x, area.X, Math.Max(area.X, area.Right - w.Width));
         w.Top = Math.Clamp(a.Y - GlassPanel.Edge, area.Y, Math.Max(area.Y, area.Bottom - w.Height));
         w.Deactivated += (_, _) => { if (_peek == w) ClosePeek(); };
+        w.Closing += (_, _) => { if (_peek == w) _peek = null; };        // Alt+F4
         w.PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) ClosePeek(); };
         (_peek, _peekOf) = (w, anchor);
         w.Show();
@@ -359,9 +390,10 @@ internal sealed class WidgetManager : IDisposable
         UpdateVisibility();
     }
 
-    public void ClosePeek()
+    /// <summary>A click on a widget doesn't take the keyboard from the peek, so widgets say so themselves; the one it belongs to does its own closing.</summary>
+    public void ClosePeek(GlassWindow? unlessOf = null)
     {
-        if (_peek is not { } w) return;
+        if (_peek is not { } w || (unlessOf != null && unlessOf == _peekOf)) return;
         _peek = null;
         _peekClosed = DateTime.UtcNow;
         w.Close();

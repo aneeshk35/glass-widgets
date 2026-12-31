@@ -44,7 +44,7 @@ internal sealed class GlassWindow : Window
         Content = _glass;
         SourceInitialized += (_, _) => PinToDesktop();
         MouseLeftButtonDown += OnPress;
-        PreviewMouseDown += (_, e) => { if (FindField(e.OriginalSource) != null) AllowTyping(true); };
+        PreviewMouseDown += (_, e) => { WidgetManager.Current?.ClosePeek(unlessOf: this); if (FindField(e.OriginalSource) != null) AllowTyping(true); };
         Deactivated += (_, _) => AllowTyping(false);
         ContextMenu = new ContextMenu();
         ContextMenuOpening += (_, _) => WidgetManager.Current?.FillMenu(this);
@@ -113,6 +113,14 @@ internal sealed class GlassWindow : Window
     private IntPtr OnMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         // Whenever Windows tries to raise the widget, send it back to the bottom of the stack.
+        // Alt+F4 while typing in a widget: it's part of the desktop, not a window to close.
+        if (msg == Native.WM_SYSCOMMAND && ((int)wParam & 0xFFF0) == Native.SC_CLOSE) handled = true;
+        // Windows doesn't show a window that never takes the keyboard moving until it's let go, so move it along here.
+        if (msg == Native.WM_MOVING && SystemParameters.DragFullWindows)
+        {
+            var at = System.Runtime.InteropServices.Marshal.PtrToStructure<Native.POINT>(lParam);       // the top left corner starts the rectangle
+            Native.SetWindowPos(hwnd, IntPtr.Zero, at.X, at.Y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
+        }
         if (msg == Native.WM_WINDOWPOSCHANGING && !_overDesktop)
         {
             var pos = System.Runtime.InteropServices.Marshal.PtrToStructure<Native.WINDOWPOS>(lParam);

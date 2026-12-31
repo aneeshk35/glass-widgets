@@ -98,6 +98,8 @@ public sealed class AgentSessions
     private readonly Lock _gate = new();
     private Action? _changed;
     private bool _running, _tell;
+    /// <summary>What's known had become too old at the last look. Only touched by Look.</summary>
+    private bool _stale;
     private CancellationTokenSource? _pause;
     private volatile AgentSnapshot _snapshot = AgentSnapshot.None;
 
@@ -159,12 +161,15 @@ public sealed class AgentSessions
         catch (Exception e) { Log.Error(nameof(AgentSessions), e); }
         var old = _snapshot;
         var next = found == null ? old with { Failed = true } : new AgentSnapshot(found, now, true, false);
+        // A few failed looks don't matter, but once what's known is too old everyone has to hear it.
+        var stale = !next.IsCurrent(now);
         bool tell;
         lock (_gate)
         {
-            tell = _tell || old.Loaded != next.Loaded || old.Failed != next.Failed || !old.Sessions.SequenceEqual(next.Sessions);
+            tell = _tell || stale != _stale || old.Loaded != next.Loaded || old.Failed != next.Failed || !old.Sessions.SequenceEqual(next.Sessions);
             _tell = false;
         }
+        _stale = stale;
         _snapshot = next;
         if (tell) AppHost.Post(() => { Action? all; lock (_gate) all = _changed; all?.Invoke(); });
     }

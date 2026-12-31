@@ -57,7 +57,12 @@ internal sealed class OnAirStore : WidgetStore
     {
         _watch?.Dispose();
         _watch = active && !AppPaths.IsTemporary ? RegistryWatch.Of(Consent, RefreshNow) : null;
-        if (!active) _settle?.Stop();
+        if (active) { RefreshNow(); return; }
+        _settle?.Stop();
+        // The widget was removed during a call: nothing would turn the light off later.
+        if (!_switch.Stop()) return;
+        Save("announced", false);
+        Run(EndCommand);
     }
 
     // ---- Looking
@@ -69,7 +74,7 @@ internal sealed class OnAirStore : WidgetStore
         Publish(() =>
         {
             (Mic, Camera, Unknown, Loaded) = (mic, camera, !known, true);
-            if (known) Announce();
+            if (known && Active) Announce();
         });
         return Task.CompletedTask;
     }

@@ -113,6 +113,8 @@ public sealed class AiLimitsSelfTest : SelfTest
         Equal(D("\"1795000000\""), Now, "date: number as text");
         Check(D("3600") == null && D("\"soon\"") == null && D("true") == null && D("\"\"") == null && D("1e300") == null, "date: not dates");
         Equal(D("\"2026-11-26T22:00:00+02:00\""), D("\"2026-11-26T20:00:00Z\""), "date: offset");
+        Equal(new[] { "https://claude.ai/login?x=1", "https://claude.ai.sign-in.account-check.example.com/", "https://cl\u0430ude.ai/", "http://claude.ai/", "about:blank", null }.Select(AiSites.HostShown).ToArray(),
+            ["claude.ai", "…n.account-check.example.com", "xn--clude-5ve.ai", null, null, null], "address: the end is what counts");
         Check(!UsageParsers.IsSafeId("abc/def-0000") && UsageParsers.IsSafeId("abcdef12-3456"), "ids");
     }
 
@@ -200,6 +202,10 @@ public sealed class AiLimitsSelfTest : SelfTest
         Check(CodexLog.Read(home, Now.AddHours(2)) == null, "codex files: numbers from before a reset are dropped");
         Put("rollout-3.jsonl", Event("2026-11-18T10:40:00Z", 30, "\"window_minutes\":300"), Now);
         Check(CodexLog.Read(home, Now) is { Windows.Count: 1 } && CodexLog.Read(home, Now.AddHours(9)) == null, "codex files: without a reset time they're only good for a while");
+        // A running session's file is open, so Windows still shows the time it began.
+        Put("rollout-4.jsonl", Event("2026-11-18T11:00:00Z", 90) + "\n", Now.AddHours(-3));
+        for (var i = 5; i < 9; i++) Put($"rollout-0{i}.jsonl", Event("2026-11-18T10:50:00Z", 40) + "\n", Now.AddMinutes(-5));
+        Equal(CodexLog.Read(home, Now)?.Windows[0].Used, 0.9, "codex files: a session that's still open counts");
         Directory.Delete(home, true);
     }
 
@@ -211,8 +217,10 @@ public sealed class AiLimitsSelfTest : SelfTest
         public Func<AiSite, Task<CheckOutcome>> Answer { get; set; } = _ => Task.FromResult(CheckOutcome.Failed);
         public List<string> Asked { get; } = [];
         public Task<bool> SignIn(AiSite site, bool again) { lock (Asked) Asked.Add($"in {site.Id()}{(again ? " again" : "")}"); return Task.FromResult(SignedIn); }
-        public Task Visit(AiSite site) => Task.CompletedTask;
-        public Task<bool> SignOut(AiSite site) => Task.FromResult(CanSignOut);
+        public Task Visiting { get; set; } = Task.CompletedTask;
+        public Task Visit(AiSite site) => Visiting;
+        public Action? WhileSigningOut { get; set; }
+        public Task<bool> SignOut(AiSite site) { WhileSigningOut?.Invoke(); return Task.FromResult(CanSignOut); }
         public Task<CheckOutcome> Check(AiSite site) { lock (Asked) Asked.Add("check " + site.Id()); return Answer(site); }
     }
 
@@ -254,6 +262,10 @@ public sealed class AiLimitsSelfTest : SelfTest
         Check(store.Line(AiSite.ChatGpt, Now, Us, TimeZoneInfo.Utc) is { Text: "Codex limit hit · until 12:06 PM", Tone: LineTone.Strong, Used: 1 }, "used up");
         Check(store.Glance(Now) is { Value: "100", Unit: "%", Alert: true, Caption: "ChatGPT used" }, "simple look: the worst one");
         Equal(store.Glance(Now.AddHours(2)).Value, "", "simple look: a passed reset isn't a number");
+        Equal(store.Glance(Now.AddMinutes(45)).Caption, "ChatGPT · 45m ago", "simple look: old numbers say so");
+        Equal(Text(AiSite.ChatGpt, Now.AddMinutes(45)), "Codex limit hit · until 12:06 PM", "a limit with a time is still hit");
+        store.Apply(AiSite.Grok, new(CheckResult.Ok, [new("grok_auto", "Auto", null, 0, 25)]), Now);
+        Check(Text(AiSite.Grok, Now) == "Limit hit" && Text(AiSite.Grok, Now.AddHours(9)) == "Limit hit · 9h ago", "a limit without a time says how old it is");
         store.Apply(AiSite.Claude, CheckOutcome.SignedOut, Now);
         Check(store.Line(AiSite.Claude, Now) is { SignIn: true, Text: "Sign in again" }, "session over");
         Equal(new AiLimitsStore(false, fake).Account(AiSite.Claude).State, AiAccountState.SignInAgain, "remembered after a restart");
@@ -274,6 +286,27 @@ public sealed class AiLimitsSelfTest : SelfTest
         slow.SetResult(new(CheckResult.Ok, [new("codex_primary", "Codex", 0.5)]));
         await running;
         Check(store.Account(AiSite.ChatGpt) is { State: AiAccountState.SignedOut, Windows.Count: 0 }, "a late answer doesn't sign back in");
+
+        // The person answers the site's check while one of ours, about to be turned away, is still running.
+        store.Apply(AiSite.ChatGpt, CheckOutcome.Unreadable, Now.AddDays(-3000));
+        var (late, visit, first) = (new TaskCompletionSource<CheckOutcome>(), new TaskCompletionSource(), true);
+        fake.Answer = s => { if (s != AiSite.ChatGpt) return Task.FromResult(CheckOutcome.Throttled); if (!first) return Task.FromResult(new CheckOutcome(CheckResult.Ok, [])); first = false; return late.Task; };
+        fake.Visiting = visit.Task;
+        var visited = store.Visit(AiSite.ChatGpt);
+        running = store.Refresh();
+        for (var i = 0; i < 100 && !store.Account(AiSite.ChatGpt).Checking; i++) await Task.Delay(10);
+        visit.SetResult();
+        await visited;
+        for (var i = 0; i < 100 && store.Account(AiSite.ChatGpt).Updated == null; i++) await Task.Delay(10);
+        late.SetResult(CheckOutcome.Blocked);
+        await running;
+        Check(store.Account(AiSite.ChatGpt) is { Problem: null, Updated: not null, Checking: false }, "answering a site's check is followed by a fresh look");
+
+        string? saved = null;
+        fake.WhileSigningOut = () => saved = new AiLimitsStore(false, fake).Account(AiSite.Grok).State.ToString();
+        store.Apply(AiSite.Grok, new(CheckResult.Ok, []), Now);
+        await store.SignOut(AiSite.Grok);
+        Check(saved == "SignInAgain" && new AiLimitsStore(false, fake).Account(AiSite.Grok).State == AiAccountState.SignedOut, "signed out is only saved once it's cleared");
         fake.CanSignOut = false;
         store.Apply(AiSite.Grok, new(CheckResult.Ok, []), Now);
         await store.SignOut(AiSite.Grok);

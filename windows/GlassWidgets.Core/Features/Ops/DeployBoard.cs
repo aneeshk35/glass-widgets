@@ -121,8 +121,15 @@ public sealed class DeployBoardStore : OpsStore
         var r = await Get("v7/deployments", "target=production&limit=100" + scope, key);
         if (r.Problem is { } q) return q;
         if (Deployments(r.Value, known.Names) is not { } found) return new OpsProblem(OpsKind.Failed, "Vercel");
-        var seen = found.Select(d => d.Id).ToHashSet();
-        return found.Concat(known.List.Where(d => !seen.Contains(d.Id))).ToList();
+        return Joined(found, known.List);
+    }
+
+    /// <summary>The newest deployments, and what serves production for projects that have none among them, or only cancelled ones.</summary>
+    internal static List<Deploy> Joined(List<Deploy> newest, List<Deploy> serving)
+    {
+        var seen = newest.Where(d => d.Phase != DeployPhase.Canceled).Select(d => d.Id).ToHashSet();
+        List<Deploy> older = [.. serving.Where(d => !seen.Contains(d.Id))];
+        return [.. newest.Where(d => !older.Any(o => o.Id == d.Id)), .. older];
     }
 
     private static async Task<Got<JsonElement>> Get(string path, string query, string key)

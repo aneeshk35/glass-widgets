@@ -27,8 +27,8 @@ internal static class OpenIn
     /// <summary>Shows a file or folder in File Explorer, selected.</summary>
     public static bool Explorer(string path)
     {
+        if (!Path.IsPathFullyQualified(path) || path.Contains('"') || !Path.Exists(path)) return false;
         path = Path.GetFullPath(path);
-        if (path.Contains('"') || !Path.Exists(path)) return false;
         return Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"/select,\"{path}\""));
     }
 
@@ -38,6 +38,7 @@ internal static class OpenIn
     /// <summary>Opens a folder or file in the person's code editor, or File Explorer without one.</summary>
     public static bool Editor(string path)
     {
+        if (!Path.IsPathFullyQualified(path)) return false;     // it would be read as an option, or found in the wrong folder
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         string[] editors = [Path.Combine(local, @"Programs\cursor\Cursor.exe"), Path.Combine(local, @"Programs\Microsoft VS Code\Code.exe"), Path.Combine(programs, @"Microsoft VS Code\Code.exe"),
             Path.Combine(local, @"Programs\Windsurf\Windsurf.exe"), Path.Combine(local, @"Programs\Zed\Zed.exe")];
@@ -57,7 +58,8 @@ internal static class OpenIn
     public static bool Terminal(string folder, params string[] command)
     {
         if (!Directory.Exists(folder)) return false;
-        var shell = Shell.Which("pwsh") ?? "powershell.exe";
+        // Always a full path: a bare name is looked up in `folder` first, and a project could have its own powershell.exe.
+        var shell = Shell.Which("pwsh") ?? Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
         var args = new List<string> { "-NoLogo", "-NoExit" };
         if (command.Length > 0)
             // Encoded, so nothing in the command is read by the terminal or by cmd on the way.

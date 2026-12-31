@@ -41,7 +41,7 @@ internal sealed class DevicesPage : ContentControl
     /// so a rebuild never swallows a click.</summary>
     private string Signature() =>
         $"{_link.Pairing}|{_link.Listening}|" +
-        string.Join(",", _link.Devices.Select(d => $"{d.Id}:{d.Name}:{_link.IsOnline(d.Id)}:{d.LastSeen:yyyyMMddHHmm}")) + "|" +
+        string.Join(",", _link.Devices.Select(d => $"{d.Id}:{d.Name}:{_link.IsOnline(d.Id)}:{(_link.IsOnline(d.Id) || d.LastSeen is not { } s ? "" : Ui.Ago(s))}")) + "|" +
         string.Join(",", _link.Nearby.Select(n => $"{n.Id}:{n.Name}:{n.Host}"));
 
     private void Rebuild()

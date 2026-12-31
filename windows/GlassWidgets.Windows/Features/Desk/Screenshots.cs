@@ -79,7 +79,12 @@ internal sealed class ScreenshotsStore : WidgetStore
 
     private void Again() { _turn++; UpdateActive(); Follow(); RefreshNow(); }
 
-    protected override void ActiveChanged(bool active) => Follow();
+    protected override void ActiveChanged(bool active)
+    {
+        Follow();
+        // Screenshots are mostly taken while other windows cover this one, and nobody watched the folder then.
+        if (_wanted) RefreshNow();
+    }
 
     /// <summary>Watching itself starts with the next look.</summary>
     private void Follow()

@@ -196,6 +196,7 @@ internal sealed class RemoteBoxSelfTest : FolderSelfTest
         Equal((box.NextTry - now).TotalMinutes, 5.0, "at most five minutes apart");
         Equal(RemoteBoxStore.After(new(), new(null, RemoteTrouble.KeyNeeded), now).NextTry, DateTime.MaxValue, "a refused key isn't tried again");
         Equal(new RemoteBox(Trouble: RemoteTrouble.KeyNeeded).Note(now), "needs a key", "never read");
+        Check(!RemoteBoxStore.IsDue(box, false, now) && RemoteBoxStore.IsDue(box, true, now) && RemoteBoxStore.IsDue(box, false, box.NextTry) && RemoteBoxStore.IsDue(new(), false, now), "a click doesn't wait for the next try");
         box = RemoteBoxStore.After(new(), new(reading, RemoteTrouble.AsksFirst), now);
         Check(box.NextTry == DateTime.MaxValue && box.Fresh(now.AddSeconds(30)) && !box.Fresh(now.AddMinutes(3)) && box.Note(now.AddMinutes(3)) == "checked 3m ago", "one check per click");
 

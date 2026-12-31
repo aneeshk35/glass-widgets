@@ -71,16 +71,25 @@ public abstract class WidgetStore
     {
         if (!_started) return;
         var now = Kinds.Any(AppHost.IsOn) && (AppHost.AnyVisible || RunsWhenCovered);
-        if (now != Active) { Active = now; ActiveChanged(now); }
+        if (now != Active)
+        {
+            Active = now;
+            // One widget's listener that can't start mustn't keep the others from hearing about it.
+            try { ActiveChanged(now); } catch (Exception e) { Log.Error(GetType().Name, e); }
+        }
         _timer?.Dispose();
         _timer = null;
         if (!now) return;
         var every = Interval;
         if (every == Never) { if (_last == DateTime.MinValue) RefreshNow(); return; }
-        var due = every - (DateTime.UtcNow - _last);
-        if (_last == DateTime.MinValue || due <= TimeSpan.Zero) { RefreshNow(); due = every; }
+        var due = Due(_last, DateTime.UtcNow, every);
+        if (due == TimeSpan.Zero) { RefreshNow(); due = every; }
         _timer = new Timer(_ => RefreshNow(), null, due, every);
     }
+
+    /// <summary>How long until the next refresh; zero for now. Also now when the clock was set back, or it would wait that much longer.</summary>
+    internal static TimeSpan Due(DateTime last, DateTime now, TimeSpan every) =>
+        now - last is var passed && passed >= TimeSpan.Zero && passed < every ? every - passed : TimeSpan.Zero;
 
     /// <summary>Refreshes soon, whatever the timer says. Any thread; one asked for during a refresh runs right after it.</summary>
     public void RefreshNow()

@@ -64,6 +64,10 @@ internal sealed class ModelsStatusSelfTest : SelfTest
         some[AiService.Grok] = AiHealth.Unknown;
         s.Show(some, now);
         Equal(s.Line(now) + "|" + s.Glance(now).Caption, "The others are working|1 didn't reply", "one didn't reply");
+        some[AiService.Cursor] = new(AiLevel.Maintenance);
+        s.Show(some, now);
+        Equal(s.Line(now), "1 didn't reply", "upkeep isn't working");
+        some[AiService.Cursor] = new(AiLevel.Fine);
         some[AiService.Grok] = new(AiLevel.Outage);
         some[AiService.Claude] = new(AiLevel.Issues, "Slow");
         s.Show(some, now);
@@ -96,6 +100,8 @@ internal sealed class ModelsBillsSelfTest : SelfTest
         Near(Cost(ProviderBillsStore.AnthropicReport(J.Parse("""{"data":[{"results":[{"amount":"123.45"},{"amount":"76.55"}]},{"results":[]}]}"""), second)), 2, "Anthropic older report");
         Near(Cost(ProviderBillsStore.AnthropicReport(J.Parse("""{"data":[{"results":[]}]}"""), second)), 0, "Anthropic older report, a real zero");
         Equal(ProviderBillsStore.AnthropicReport(J.Parse("""{"data":[{"results":[]}]}"""), first), NotYet, "Anthropic older report on the 1st");
+        Equal(ProviderBillsStore.AnthropicReport(J.Parse("""{"data":[{"results":[{"amount":"123.45"},{"amount":null}]}]}"""), second), Odd, "Anthropic older report, half an answer");
+        Equal(ProviderBillsStore.OpenRouterActivity(J.Parse("""{"data":[{"date":"2026-12-01","usage":0.5},{"date":"2026-12-02"}]}"""), second), Odd, "OpenRouter account, half an answer");
         Near(ProviderBillsStore.OpenAICosts(J.Parse("""{"data":[{"results":[{"amount":{"value":0.054,"currency":"usd"}}]},{"results":[]},{"results":[{"amount":{"value":"1.946","currency":"usd"}}]}]}""")), 2, "OpenAI dollars");
         Equal(ProviderBillsStore.OpenAICosts(J.Parse("""{"data":[{"results":[{"amount":{"value":5,"currency":"eur"}}]}]}""")), null, "OpenAI other currency");
         Near(Cost(ProviderBillsStore.OpenRouterKey(J.Parse("""{"usage":25.5,"usage_monthly":7.25,"byok_usage_monthly":17}"""))), 7.25, "OpenRouter key month");

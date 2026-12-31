@@ -53,6 +53,8 @@ public sealed class TimeZonesStore : WidgetStore
         if (!active) return;
         DaySystem.Watch();
         DaySystem.ClockChanged += Redraw;
+        // It shows the time from before it was covered, until the next minute it counted then.
+        Redraw();
     }
 
     private void Redraw() => Publish(() => { });

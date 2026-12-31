@@ -159,5 +159,7 @@ public static class Shell
 
     /// <summary>One argument quoted for PowerShell, for commands that are shown or copied.</summary>
     public static string Quote(string s) =>
-        s.Length > 0 && s.All(c => char.IsAsciiLetterOrDigit(c) || "-_./:\\=+".Contains(c)) ? s : "'" + s.Replace("'", "''").Replace("\u2019", "\u2019\u2019").Replace("\u2018", "\u2018\u2018") + "'";
+        s.Length > 0 && s.All(c => char.IsAsciiLetterOrDigit(c) || "-_./:\\=+".Contains(c)) ? s
+            // PowerShell ends such text at any of these five, not only at the plain one.
+            : "'" + string.Concat(s.Select(c => c is '\'' or '\u2018' or '\u2019' or '\u201A' or '\u201B' ? $"{c}{c}" : $"{c}")) + "'";
 }

@@ -64,9 +64,10 @@ internal sealed class ClipHistoryStore : WidgetStore
         (Started, Paused) = (true, false);
         Save("started", true);
         Save("paused", false);
-        Listen(true);
-        Publish(() => { });
         UpdateActive();
+        // Its options can be open without the widget: nothing is kept until it's on the desktop.
+        Listen(Active);
+        Publish(() => { });
         RefreshNow();
     }
 
@@ -75,7 +76,7 @@ internal sealed class ClipHistoryStore : WidgetStore
         if (IsSample) return;
         Paused = paused;
         Save("paused", paused);
-        Listen(!paused);
+        Listen(!paused && Active);
         Publish(() => { });
     }
 
@@ -110,12 +111,13 @@ internal sealed class ClipHistoryStore : WidgetStore
     private void Listen(bool on)
     {
         _turn++;
-        if (!on || AppPaths.IsTemporary)
+        // One that Windows turned away is made anew.
+        if (!on || Deaf || AppPaths.IsTemporary)
         {
             if (_ear is { } old) { DeskNative.RemoveClipboardFormatListener(old.Handle); old.Dispose(); }
-            _ear = null;
-            return;
+            (_ear, Deaf) = (null, false);
         }
+        if (!on || AppPaths.IsTemporary) return;
         // Whatever was copied before now wasn't meant for this list.
         _known = DeskNative.GetClipboardSequenceNumber();
         if (_ear != null) return;

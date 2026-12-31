@@ -28,6 +28,7 @@ public sealed class DaySelfTest : SelfTest
         Zones();
         Clock();
         Captions();
+        Asleep();
         await Alarm();
         await Notes();
     }
@@ -186,6 +187,26 @@ public sealed class DaySelfTest : SelfTest
         Equal(DayText.Short("Tea"), "Tea", "short caption");
         Equal(DayText.Short("Prepare the slides for the quarterly review", 20), "Prepare the slides…", "long caption");
         Check(!DayText.Short(new string('a', 24) + "😀😀😀").Contains('\uFFFD') && !char.IsHighSurrogate(DayText.Short(new string('a', 24) + "😀😀😀")[^2]), "emoji cut in half");
+    }
+
+    private void Asleep()
+    {
+        var (notify, ring) = (DaySystem.Notify, DaySystem.Ring);
+        List<string> said = [];
+        var rings = 0;
+        (DaySystem.Notify, DaySystem.Ring) = ((title, _) => said.Add(title), () => rings++);
+        try
+        {
+            DaySystem.Slept();
+            DaySystem.Announce("Timers", "Your 4 min timer is done", true);
+            DaySystem.Announce("Focus", "Your break is over", false);
+            Check(DaySystem.Asleep && said.Count == 0 && rings == 0, "a message while nobody's there");
+            DaySystem.Woke();
+            Equal(said, ["Timers", "Focus"], "both messages after waking");
+            DaySystem.Woke();
+            Check(!DaySystem.Asleep && said.Count == 2 && rings == 1, "each only once");
+        }
+        finally { (DaySystem.Notify, DaySystem.Ring) = (notify, ring); }
     }
 
     private async Task Alarm()
