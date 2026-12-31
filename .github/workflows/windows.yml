@@ -69,7 +69,6 @@ jobs:
         with:
           name: pictures
           path: pictures
-          path: pictures
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
         with:
