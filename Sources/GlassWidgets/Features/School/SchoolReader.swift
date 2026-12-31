@@ -196,8 +196,8 @@ extension SchoolReader {
         func key(_ w: GoogleClassroom.Work) -> String { w.classID + "/" + w.id }
         let late = Set(missing.map(key)), finished = Set(done.map(key)), open = Set(todo.map(key))
         // Missing means its time has passed. A teacher can mark something missing early, but not
-        // everything there is, unless that's just one thing.
-        if late == open, late.count > 1, missing.contains(where: { ($0.due ?? now) > now + 86_400 }) { return nil }
+        // everything there is, unless that's just one thing (and it isn't finished as well).
+        if late == open, late.count > 1 || !late.isDisjoint(with: finished), missing.contains(where: { ($0.due ?? now) > now + 86_400 }) { return nil }
         // Something handed in, or falling due, between two of the requests can be in both. More than that can't.
         let both = open.union(late).intersection(finished), stray = late.subtracting(open)
         guard both.count <= 1, stray.count <= 1 || stray.count < late.count else { return nil }
@@ -227,8 +227,8 @@ extension SchoolReader {
                 let p = try await page(n)
                 if case .some(.none) = p { signedOut = true }
                 return p
-            } catch let s as Stop where s.status == .trouble(.failed) || s.status == .trouble(.changed) {
-                if trouble == nil { trouble = s }
+            } catch let s as Stop where s.status != .trouble(.offline) && s.status != .trouble(.slowDown) {
+                if s.status == .signedOut { signedOut = true } else if trouble == nil { trouble = s }
                 return .some(nil)
             }
         }

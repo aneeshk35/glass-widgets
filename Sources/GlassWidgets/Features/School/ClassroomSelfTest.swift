@@ -113,6 +113,7 @@ extension SchoolSelfTest {
         check(early?.items.map(\.1) == [.open, .missing], "marked missing early by the teacher")
         func states(_ todo: [G.Work], _ missing: [G.Work], _ done: [G.Work]) -> [SchoolItem.State]? { SchoolReader.sort(todo: todo, missing: missing, done: done, now: now)?.items.map(\.1) }
         equal(states([w("1", next)], [w("1", next)], []), [.missing], "even when it's the only thing there is")
+        equal(states([w("1", next)], [w("1", next)], [w("1", next)]), nil, "one thing in all three lists")
         equal(states([w("1", next), w("2", next), w("3", next)], [], [w("2", next), w("3", next)]), nil, "two that are both done and not")
         let soon = [w("1", now + 43_200), w("2", past)]
         equal(states(soon, soon, []), [.missing, .missing], "all missing, one of them due within a day")
@@ -236,6 +237,8 @@ extension SchoolSelfTest {
         check(lone.status == .signedOut && lone.email == nil && lone.accounts == ["pat@gmail.com"], "classroom: a personal account is never taken for the school's")
         let shut = await run(service()) { url, label in url.path == "/u/0/h" ? page("", path: url.path, 403) : await accounts(url, label) }
         check(shut.status == .ok && shut.account == 2, "classroom: past an account that's blocked")
+        let refused = await run(service()) { url, label in url.path == "/u/0/h" ? page("", path: url.path, 401) : await accounts(url, label) }
+        check(refused.status == .ok && refused.account == 2, "classroom: past one that answers 401")
         let late = await run(service()) { url, label in url.path == "/u/0/h" ? .elsewhere : await accounts(url, label) }
         check(late.status == .ok && late.account == 2, "classroom: past two that are signed out")
         equal(await run(service(), wanted: "x") { url, _ in url.path == "/u/0/h" ? page("", path: url.path, 403) : url.path == "/u/1/h" ? .elsewhere : page(html("a@gmail.com")) }.status, .signedOut, "classroom: signed out matters more than another one that's blocked")
