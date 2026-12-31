@@ -57,10 +57,18 @@ jobs:
           (New-Object -ComObject Shell.Application).MinimizeAll()
           app/GlassWidgets.exe --smoke pictures/desktop 30 | Out-Host
           exit $LASTEXITCODE
+      - name: Try the widgets with a real mouse
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          (New-Object -ComObject Shell.Application).MinimizeAll()
+          app/GlassWidgets.exe --desktop-test pictures/mouse | Out-Host
+          exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: pictures
+          path: pictures
           path: pictures
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && steps.publish.outcome == 'success' }}

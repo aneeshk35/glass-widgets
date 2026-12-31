@@ -18,11 +18,12 @@ namespace GlassWidgets.Windows;
 ///   --widget-sheet dir [kinds]       both looks of every widget as pictures
 ///   --window-preview dir             every page of the app window as a picture
 ///   --smoke dir [seconds]            the real app with every widget on, for a while, then a picture of the screen
+///   --desktop-test dir               widgets between the wallpaper and other windows, with a real mouse (see DesktopTest)
 /// Each writes report.txt in dir and ends with 0 when nothing went wrong.
 /// </summary>
 internal static class Offscreen
 {
-    private static readonly string[] Modes = ["--selftest", "--widget-sheet", "--window-preview", "--smoke"];
+    private static readonly string[] Modes = ["--selftest", "--widget-sheet", "--window-preview", "--smoke", "--desktop-test"];
     public static bool Handles(string[] args) => Modes.Contains(args[0]);
 
     private static readonly StringBuilder Report = new();
@@ -43,6 +44,7 @@ internal static class Offscreen
         var app = new App { Quiet = true };
         app.DispatcherUnhandledException += (_, e) => { Problem($"{e.Exception.GetType().Name}: {e.Exception.Message}\n{e.Exception.StackTrace}"); e.Handled = true; };
         if (args[0] == "--smoke") Smoke(app, dir, args.Length > 2 && int.TryParse(args[2], out var s) ? s : 20);
+        else if (args[0] == "--desktop-test") Desktop(app, dir);
         else
         {
             app.Prepare();
@@ -182,6 +184,22 @@ internal static class Offscreen
             }
             app.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, Watch);
         };
+        app.Run();
+    }
+
+    private static void Desktop(App app, string dir)
+    {
+        new AppSettings { Version = 2, Welcomed = true, Enabled = ["clock", "vitals", "quickCapture"] }.Save();
+        app.Startup += (_, _) => Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(4000);
+                await DesktopTest.Run(app, Say, Problem, name => Shot(Path.Combine(dir, name)));
+            }
+            catch (Exception e) { Problem(e.ToString()); }
+            _ = app.Dispatcher.BeginInvoke(app.Shutdown);
+        });
         app.Run();
     }
 
