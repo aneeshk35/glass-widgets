@@ -24,12 +24,15 @@ internal static class DesktopTest
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(IntPtr hWnd, char[] text, int max);
     [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hWnd);
 
+    [DllImport("user32.dll")] private static extern bool SystemParametersInfoW(uint action, uint value, IntPtr data, uint flags);
+
     private const uint LeftDown = 2, LeftUp = 4, RightDown = 8, RightUp = 16, KeyUp = 2;
 
     public static async Task Run(App app, Action<string> say, Action<string> problem, Action<string> shot)
     {
         void Check(bool good, string what) { if (good) say("ok   " + what); else problem(what); }
-        var widgets = app.Dispatcher.Invoke(() => app.Windows.OfType<GlassWindow>().Select(w => (w.Feature.Kind, w.Handle)).ToList());
+        List<(string Kind, IntPtr Handle)> Shown() => app.Dispatcher.Invoke(() => app.Windows.OfType<GlassWindow>().Select(w => (w.Feature.Kind, w.Handle)).ToList());
+        var widgets = Shown();
         Check(widgets.Count == 3, $"three widgets are shown ({widgets.Count})");
         Native.POINT Middle(IntPtr h) { GetWindowRect(h, out var r); return new() { X = (r.Left + r.Right) / 2, Y = (r.Top + r.Bottom) / 2 }; }
         IntPtr Top(Native.POINT p) => Native.GetAncestor(Native.WindowFromPoint(p), 2);
@@ -89,7 +92,9 @@ internal static class DesktopTest
         finally { if (IsWindow(other)) pad!.Kill(); }
         await Until(AllSeen);
 
-        // Dragging: it has to follow the pointer, not jump at the end.
+        // Dragging: it has to follow the pointer, not jump at the end. Servers only draw an outline unless asked, PCs don't.
+        SystemParametersInfoW(0x25, 1, IntPtr.Zero, 2);     // SPI_SETDRAGFULLWINDOWS, and tell everyone
+        await Task.Delay(500);
         var vitals = widgets.First(w => w.Kind == "vitals").Handle;
         GetWindowRect(vitals, out var before);
         var from = Middle(vitals);
@@ -108,11 +113,32 @@ internal static class DesktopTest
         bool MenuOpen() => app.Dispatcher.Invoke(() => app.Windows.OfType<GlassWindow>().Any(w => w.ContextMenu?.IsOpen == true));
         Click(Middle(vitals), right: true);
         Check(await Until(MenuOpen), "a right-click opens its menu");
+        await Task.Delay(700);
+        Check(MenuOpen(), "and it stays open");
         shot("5-menu.png");
         var empty = new Native.POINT { X = 60, Y = 40 };
         for (var y = 40; y < 700 && Class(Top(empty)) is not ("Progman" or "WorkerW"); y += 30) empty.Y = y;
         Click(empty);
-        Check(await Until(() => !MenuOpen(), 3), "and a click on the wallpaper closes it");
+        Check(await Until(() => !MenuOpen(), 3), "a click on the wallpaper closes it");
+        Click(Middle(vitals), right: true);
+        await Until(MenuOpen);
+        await Task.Delay(500);
+        keybd_event(0x1B, 0, 0, UIntPtr.Zero);
+        keybd_event(0x1B, 0, KeyUp, UIntPtr.Zero);
+        Check(await Until(() => !MenuOpen(), 3), "Esc closes it");
+        // Its first entry for this widget turns the simple look on.
+        Click(Middle(vitals), right: true);
+        await Until(MenuOpen);
+        await Task.Delay(500);
+        var entry = app.Dispatcher.Invoke(() =>
+        {
+            var item = app.Windows.OfType<GlassWindow>().Select(w => w.ContextMenu!).First(m => m.IsOpen).Items.OfType<System.Windows.Controls.MenuItem>().First(i => i.Header is "Make this one simple");
+            var p = item.PointToScreen(new Point(item.ActualWidth / 2, item.ActualHeight / 2));
+            return new Native.POINT { X = (int)p.X, Y = (int)p.Y };
+        });
+        Click(entry);
+        Check(await Until(() => app.Dispatcher.Invoke(() => app.Windows.OfType<GlassWindow>().Any(w => w.Feature.Kind == "vitals" && w.Simple))), "an entry in it works");
+        widgets = Shown();
         Check(await Until(AllSeen), "widgets are still there at the end; " + Seen());
     }
 }

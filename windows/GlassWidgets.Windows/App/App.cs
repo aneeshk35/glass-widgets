@@ -52,11 +52,31 @@ internal sealed class App : System.Windows.Application
         AppHost.OnUi = Dispatcher.CheckAccess;
         Secrets.Protector = new Native.DpapiProtector();
         // Widgets don't take the keyboard, and a menu opened behind another program's back never hears of clicks elsewhere.
-        // It has to come to the front itself, or it stays open.
+        // It comes to the front itself, for the arrow keys, and is closed from here.
         EventManager.RegisterClassHandler(typeof(System.Windows.Controls.ContextMenu), System.Windows.Controls.ContextMenu.OpenedEvent, new RoutedEventHandler((menu, _) =>
         {
             if (!Windows.OfType<Window>().Any(w => w.IsActive) && PresentationSource.FromVisual((System.Windows.Media.Visual)menu) is System.Windows.Interop.HwndSource s) Native.SetForegroundWindow(s.Handle);
+            CloseOnClickElsewhere((System.Windows.Controls.ContextMenu)menu);
         }));
+    }
+
+    /// <summary>
+    /// Windows only tells a menu about clicks on other programs while its own program is in front, which a widget's isn't
+    /// always. So while one is open, this looks at the mouse buttons and Esc a few times a second.
+    /// </summary>
+    private static void CloseOnClickElsewhere(System.Windows.Controls.ContextMenu menu)
+    {
+        int[] keys = [1, 2, 4, 0x1B];       // left, right, middle, Esc
+        // Forget the click that opened it.
+        foreach (var k in keys) _ = Native.GetAsyncKeyState(k);
+        var look = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(50) };
+        look.Tick += (_, _) =>
+        {
+            if (!menu.IsOpen) { look.Stop(); return; }
+            var pressed = keys.Where(k => (Native.GetAsyncKeyState(k) & 0x8001) != 0).ToList();
+            if (pressed.Contains(0x1B) || pressed.Count > 0 && !Native.PointerIsOnThisApp()) menu.IsOpen = false;
+        };
+        look.Start();
     }
 
     protected override void OnStartup(StartupEventArgs e)
