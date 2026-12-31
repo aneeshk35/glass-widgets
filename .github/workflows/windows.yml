@@ -31,15 +31,19 @@ jobs:
           dotnet-version: 10.0.x
       - name: Core checks
         run: dotnet run -c Release --project windows/GlassWidgets.Tests
+      # The steps below still run after a failed one, so one look shows everything that's wrong.
       - name: Publish
+        id: publish
+        if: ${{ !cancelled() }}
         run: dotnet publish windows/GlassWidgets.Windows -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o app
       - name: Self-tests on Windows
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
         shell: pwsh
         run: |
           app/GlassWidgets.exe --selftest | Out-Host
           exit $LASTEXITCODE
       - name: Draw every widget and page
-        if: always()
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
         shell: pwsh
         run: |
           app/GlassWidgets.exe --widget-sheet pictures/widgets | Out-Host
@@ -47,7 +51,7 @@ jobs:
           app/GlassWidgets.exe --window-preview pictures/window | Out-Host
           exit [Math]::Max($a, $LASTEXITCODE)
       - name: Run the real app with every widget on
-        if: always()
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
         shell: pwsh
         run: |
           (New-Object -ComObject Shell.Application).MinimizeAll()
@@ -59,6 +63,7 @@ jobs:
           name: pictures
           path: pictures
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
         with:
           name: GlassWidgets-windows-x64
           path: app/GlassWidgets.exe

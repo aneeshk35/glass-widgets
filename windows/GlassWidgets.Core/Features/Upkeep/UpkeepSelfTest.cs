@@ -713,6 +713,9 @@ public sealed class UpkeepSelfTest : SelfTest
         var id = "";
         await Ask(text, kill: true, meanwhile: () => Until(20, () => { if (box.Take() is [var one]) id = one.Id; return id != ""; }));
         Check(id != "" && await Until(5, () => !box.IsWaiting(id)), "a stopped script is noticed");
+        // It couldn't tidy up after itself, so the app does.
+        box.Drop(id);
+        Check(Directory.GetFiles(Path.Combine(root, "approvals"), id + ".*").Length == 0, "and what it left is cleared");
         Equal(await Ask(text, meanwhile: async () => { await Until(20, () => box.Take().Count > 0); box.Close(); }), ("", "", 0), "the app going away lets go");
         Equal(Directory.GetFiles(Path.Combine(root, "approvals")).Length, 0, "nothing is left in the folder");
     }
