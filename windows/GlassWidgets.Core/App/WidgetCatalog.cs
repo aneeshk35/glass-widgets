@@ -33,7 +33,7 @@ public static class WidgetCatalog
     public static readonly WidgetSpec[] All =
     [
         new("aiMonitor", "AI activity", "Claude Code and Codex sessions that are working or waiting for you", Category.Ai, true),
-        new("tasks", "Tasks", "Downloads in progress and Claude Code sessions", Category.Ai, true),
+        new("tasks", "Tasks", "Downloads in progress and Claude Code or Codex sessions", Category.Ai, true),
         new("vitals", "System vitals", "CPU, memory and disk", Category.ThisPc, false),
         new("network", "Network", "Live download and upload speed", Category.ThisPc, false),
         new("batteries", "Batteries", "Your PC and connected Bluetooth devices", Category.ThisPc, false),

@@ -101,7 +101,7 @@ internal sealed class GlassWindow : Window
     }
 
     /// <summary>Widgets never take the keyboard, except while someone types in one of their fields.</summary>
-    private void AllowTyping(bool on)
+    public void AllowTyping(bool on)
     {
         if (Handle == IntPtr.Zero) return;
         var ex = Native.GetWindowLongPtr(Handle, Native.GWL_EXSTYLE).ToInt64() | Native.WS_EX_TOOLWINDOW;

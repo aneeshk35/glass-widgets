@@ -60,7 +60,7 @@ internal static class O
           </Style>
           <Style TargetType="ContextMenu">
             <Setter Property="Foreground" Value="White"/><Setter Property="FontSize" Value="13"/>
-            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ContextMenu"><Border Background="#2C2C2F" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="9" Padding="4"><ItemsPresenter/></Border></ControlTemplate></Setter.Value></Setter>
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ContextMenu"><Border Background="#2C2C2F" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="9" Padding="4"><ScrollViewer MaxHeight="440" VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer></Border></ControlTemplate></Setter.Value></Setter>
           </Style>
           <Style TargetType="MenuItem">
             <Setter Property="Foreground" Value="White"/>
@@ -220,7 +220,13 @@ internal static class OptionsWindow
     {
         var holder = new ContentControl { Focusable = false, HorizontalContentAlignment = HorizontalAlignment.Stretch };
         var box = new Border { Child = holder, Width = 360, Padding = new Thickness(18), Background = O.Page };
-        void Fill() { if (Keyboard.FocusedElement is TextBox or PasswordBox && holder.IsKeyboardFocusWithin) return; holder.Content = feature.Options!(); }
+        void Fill()
+        {
+            // Not under someone who is typing, has a menu open or is in the middle of a click.
+            if (holder.IsKeyboardFocusWithin && Keyboard.FocusedElement is TextBox or PasswordBox or ComboBoxItem or ComboBox { IsDropDownOpen: true }) return;
+            if (Mouse.Captured is Visual held && holder.IsAncestorOf(held)) return;
+            holder.Content = feature.Options!();
+        }
         box.Loaded += (_, _) => feature.Shared.Changed += Fill;
         box.Unloaded += (_, _) => feature.Shared.Changed -= Fill;
         Fill();
