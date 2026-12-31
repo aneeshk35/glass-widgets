@@ -24,6 +24,8 @@ public sealed class IcsCalendar
     private readonly Dictionary<string, IcsZone> _written = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, IcsZone> _zones = new(StringComparer.OrdinalIgnoreCase);
     private readonly IcsBudget _zoneWork = new(1_000_000);
+    /// <summary>Where `_zones` was filled: a zone nobody knows is taken for that one.</summary>
+    private TimeZoneInfo? _home;
     private bool _cutShort;
 
     private sealed class Entry
@@ -294,7 +296,8 @@ public sealed class IcsCalendar
     {
         var home = local ?? TimeZoneInfo.Local;
         budget ??= new IcsBudget(2_000_000);
-        _zones.Clear();
+        // Looking zones up costs something each time, and one calendar is asked again and again while there's no connection.
+        if (!home.Equals(_home)) { _zones.Clear(); _home = home; }
         var found = new List<IcsEvent>();
         DateTime Utc(IcsTime t) => t.IsUtc ? DateTime.SpecifyKind(t.Wall, DateTimeKind.Utc) : ZoneOf(t.IsDate ? null : t.Zone, home).ToUtc(t.Wall);
         void Add(Entry e, DateTime start, TimeSpan length)

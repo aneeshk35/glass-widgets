@@ -105,6 +105,14 @@ final class MCPHealthStore: FeatureStore {
         }
     }
 
+    #if DEBUG
+    /// For checking the simple look. Sample stores only.
+    func pose(_ servers: [Server], checked: Date, problem: String? = nil) {
+        guard isSample else { return }
+        (self.servers, self.checked, self.problem, installed) = (servers, checked, problem, true)
+    }
+    #endif
+
     /// `name: address or command - ✔ Connected`, one line each. nil when it doesn't look like that at all.
     static func parse(_ text: String) -> [Server]? {
         var out: [Server] = []
@@ -152,7 +160,11 @@ final class MCPHealthStore: FeatureStore {
         }
         let used = servers.filter { $0.state != .off }, up = used.filter { $0.state == .connected }.count, bad = used.filter(\.problem)
         guard !used.isEmpty else { return Glance(value: "", caption: "no tools added", art: .symbol("point.3.connected.trianglepath.dotted")) }
-        let caption = bad.count == 1 ? "\(bad[0].name): \(bad[0].word)" : bad.count > 1 ? "\(bad.count) need a look" : up < used.count ? "some not checked" : "tools connected"
+        // Checks can be far apart, so an old answer says so, like the detailed look.
+        let age = checked.map { DateText.short($0, from: now) } ?? "now"
+        if let problem { return Glance(value: "\(up)/\(used.count)", caption: age == "now" ? problem.lowercased() : "\(problem.lowercased()), \(age) old", art: .ring(Double(up) / Double(used.count)), alert: true) }
+        let old = checked.map { now.timeIntervalSince($0) >= 3600 } ?? false
+        let caption = bad.count == 1 ? "\(bad[0].name): \(bad[0].word)" : bad.count > 1 ? "\(bad.count) need a look" : up < used.count ? "some not checked" : old ? "connected \(age) ago" : "tools connected"
         return Glance(value: "\(up)/\(used.count)", caption: caption, art: .ring(Double(up) / Double(used.count)), alert: !bad.isEmpty)
     }
 }

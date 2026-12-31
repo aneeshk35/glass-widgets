@@ -67,11 +67,13 @@ enum ModelsSelfTest {
         let first = DateText.parse("2026-12-01T09:00:00Z")!, second = DateText.parse("2026-12-02T09:00:00Z")!
         near(cost(B.anthropicReport(json(#"{"data":[{"results":[{"amount":"123.45"},{"amount":"76.55"}]},{"results":[]}]}"#), now: second)), 2, "Anthropic older report")
         near(cost(B.anthropicReport(json(#"{"data":[{"results":[]}]}"#), now: second)), 0, "Anthropic older report, a real zero")
+        expect("\(B.anthropicReport(json(#"{"data":[{"results":[{"amount":"123.45"},{}]}]}"#), now: second))", odd, "Anthropic older report, a missing amount isn't zero")
         expect("\(B.anthropicReport(json(#"{"data":[{"results":[]}]}"#), now: first))", "notYet", "Anthropic older report on the 1st")
         near(B.openAICosts(json(#"{"data":[{"results":[{"amount":{"value":0.054,"currency":"usd"}}]},{"results":[]},{"results":[{"amount":{"value":"1.946","currency":"usd"}}]}]}"#)), 2, "OpenAI dollars")
         expect("\(B.openAICosts(json(#"{"data":[{"results":[{"amount":{"value":5,"currency":"eur"}}]}]}"#)) == nil)", "true", "OpenAI other currency")
         near(cost(B.openRouterKey(json(#"{"usage":25.5,"usage_monthly":7.25,"byok_usage_monthly":17}"#)!)), 7.25, "OpenRouter key month")
         near(cost(B.openRouterActivity(json(#"{"data":[{"date":"2026-11-30","usage":9},{"date":"2026-12-01","usage":0.5},{"date":"2026-12-02","usage":0.25}]}"#), now: second)), 0.75, "OpenRouter account month")
+        expect("\(B.openRouterActivity(json(#"{"data":[{"date":"2026-11-30"},{"date":"2026-12-01","usage":0.5},{"date":"2026-12-02"}]}"#), now: second))", odd, "OpenRouter a missing amount isn't zero")
         expect("\(B.openRouterActivity(json(#"{"data":[{"date":"2026-11-30","usage":9}]}"#), now: first))", "notYet", "OpenRouter account on the 1st")
         near(cost(B.xaiUsage(json(#"{"timeSeries":[{"group":[],"dataPoints":[{"values":[0.75]},{"values":[0]},{"values":[1.25]}]}],"limitReached":false}"#))), 2, "xAI dollars")
         expect("\(B.xaiUsage(json(#"{"message":"hm"}"#)))", odd, "xAI other shape isn't zero")

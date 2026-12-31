@@ -69,6 +69,9 @@ internal static class DayWindows
     private static void Forget()
     {
         TimeZoneInfo.ClearCachedData();
+        // Twice: .NET reads the person's culture again before it throws the old details away, so the first time brings the
+        // old ones back, unless the region itself changed.
+        CultureInfo.CurrentCulture.ClearCachedData();
         CultureInfo.CurrentCulture.ClearCachedData();
         // WPF keeps handing the UI thread the culture it had, so it needs the new one put in its place. A thread that
         // takes nothing along from this one has it.

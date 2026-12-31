@@ -159,6 +159,9 @@ enum AgentToolsSelfTest {
         check("mcp states", list?.map(\.state) == [.failed, .signIn, .pending, .unknown, .off, .connected])
         check("mcp none", M.parse("No MCP servers configured. Use `claude mcp add` to add a server.") == [])
         check("mcp nonsense isn't healthy", M.parse("Error: something broke") == nil)
+        let health = M(.mcpHealth, sample: true), fine = [M.Server(id: "docs", state: .connected, detail: "")]
+        func said(_ ago: TimeInterval, _ problem: String? = nil) -> String { health.pose(fine, checked: now - ago, problem: problem); return health.glance(at: now).caption }
+        check("mcp: old answers say so", said(60) == "tools connected" && said(7_300) == "connected 2h ago" && said(7_300, "Couldn't check") == "couldn't check, 2h old")
 
         // Janitor
         typealias J = AgentJanitorStore

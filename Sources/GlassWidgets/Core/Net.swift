@@ -30,9 +30,17 @@ enum Net {
         init(keepsKeys: Bool) { self.keepsKeys = keepsKeys }
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-            let sameHost = request.url?.host == task.originalRequest?.url?.host && request.url?.scheme == "https"
-            completionHandler(sameHost || !keepsKeys ? request : nil)
+            completionHandler(Net.mayFollow(from: task.originalRequest?.url, to: request.url, keys: keepsKeys) ? request : nil)
         }
+    }
+
+    /// A redirect may only leave its server for https, only without keys, and not for this Mac. Otherwise a web address
+    /// could make this call a program on this Mac.
+    static func mayFollow(from: URL?, to: URL?, keys: Bool) -> Bool {
+        guard let from, let to else { return false }
+        func local(_ u: URL) -> Bool { ["localhost", "127.0.0.1", "::1", "[::1]"].contains(u.host?.lowercased() ?? "") }
+        if to.scheme == "https" { return to.host == from.host || (!keys && (local(from) || !local(to))) }
+        return !keys && to.scheme == from.scheme && to.host == from.host && to.port == from.port
     }
 
     /// nil when there's no connection. `body` is sent as JSON. Local tools (Ollama, Docker proxies) may use http.

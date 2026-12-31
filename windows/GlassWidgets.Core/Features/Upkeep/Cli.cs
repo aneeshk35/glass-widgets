@@ -26,8 +26,7 @@ public static partial class Cli
         var p = Argument(prompt);
         var s = new StringBuilder();
         for (var i = 0; i < p.Length; i++)
-            // PowerShell takes these two for quotes as well, and Shell.Quote doesn't double them.
-            s.Append(p[i] is '\u201A' or '\u201B' ? '\'' : p[i] != '"' ? p[i] : i == 0 || char.IsWhiteSpace(p[i - 1]) || "([{<=".Contains(p[i - 1]) ? '\u201C' : '\u201D');
+            s.Append(p[i] != '"' ? p[i] : i == 0 || char.IsWhiteSpace(p[i - 1]) || "([{<=".Contains(p[i - 1]) ? '\u201C' : '\u201D');
         // A backslash at the very end would swallow the closing quote.
         return s.Append(p.EndsWith('\\') ? " " : "").ToString();
     }

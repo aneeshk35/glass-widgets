@@ -105,7 +105,7 @@ struct AgentAsk: Identifiable, Equatable {
     static func answered(_ ask: AgentAsk, in lines: [Data]) -> Bool {
         var calls = Set<String>()
         for line in lines {
-            guard let e = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any], let m = e["message"] as? [String: Any],
+            guard let e = AgentLogCursor.object(line), let m = e["message"] as? [String: Any],
                   let blocks = m["content"] as? [[String: Any]] else { continue }
             for b in blocks {
                 switch b["type"] as? String {
@@ -425,8 +425,8 @@ struct ApprovalInboxQuestion: View {
         func height(_ s: String) -> CGFloat {
             (s as NSString).boundingRect(with: room, options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font]).height
         }
-        // Long text can't fit, and measuring it on every redraw would be slow.
-        return text.utf16.count < 400 && height(text) <= height("X") * 3 + 1
+        // Long text can't fit, and measuring it on every redraw would be slow. Tabs are drawn wider than they measure.
+        return text.utf16.count < 400 && !text.contains("\t") && height(text) <= height("X") * 3 + 1
     }
 
     var body: some View {

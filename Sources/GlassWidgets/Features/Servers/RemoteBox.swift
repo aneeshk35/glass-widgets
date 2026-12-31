@@ -34,11 +34,16 @@ final class RemoteBoxStore: FeatureStore {
 
     override var interval: TimeInterval { 30 }
 
+    /// A click always counts: a check that was still running may have put the next try off since.
+    static func isDue(_ box: Box?, clicked: Bool, now: Date = Date()) -> Bool {
+        clicked || (box?.nextTry ?? .distantPast) <= now.addingTimeInterval(4)
+    }
+
     override func refresh() async {
         // A little early is fine: the timer isn't exact.
         let (due, clicked) = await MainActor.run {
             defer { self.clicked = [] }
-            return (self.hosts.filter { (self.boxes[$0]?.nextTry ?? .distantPast) <= Date().addingTimeInterval(4) }, self.clicked)
+            return (self.hosts.filter { Self.isDue(self.boxes[$0], clicked: self.clicked.contains($0)) }, self.clicked)
         }
         await withTaskGroup(of: Void.self) { group in
             for host in due {

@@ -204,6 +204,8 @@ enum GitHubAndOpsSelfTest {
         check("linear: blocked and backlog", l?.0.last?.blocked == true && l?.0.last?.backlog == true)
         check("linear: key refused", S.linearProblem(reply(401, #"{"errors":[{"extensions":{"code":"AUTHENTICATION_ERROR"}}]}"#))?.kind == .badKey)
         check("linear: limited", S.linearProblem(reply(429, #"{"errors":[{"extensions":{"code":"RATELIMITED"}}]}"#, ["retry-after": "60"]))?.until != nil)
+        check("no tickets: only sure when nothing was left out", S.empty(nil, partial: false).caption == "nothing assigned" && S.empty(nil, partial: true).caption == "none seen, some hidden"
+              && S.empty(OpsProblem(.offline, "Linear"), partial: true).caption == "Linear unchecked")
         check("linear: fine", S.linearProblem(reply(200, #"{"data":{}}"#)) == nil)
     }
 
@@ -234,6 +236,10 @@ enum GitHubAndOpsSelfTest {
         let bare = S.projects(json(#"[\#(project),{"id":"y","name":"empty","targets":{}}]"#)), paged = S.projects(json(#"{"projects":[\#(project)],"pagination":{"count":1,"next":null}}"#))
         check("projects: both shapes", bare?.list.map(\.project) == ["landing"] && bare?.names["y"] == "empty" && paged?.list == bare?.list)
         check("projects: link", bare?.list.first?.url == "https://landing.vercel.app")
+        let live = ["z", "r"].map { #"{"id":"\#($0)","name":"\#($0)","targets":{"production":{"id":"dpl_\#($0)","createdAt":\#(t),"readyState":"READY","url":"x"}}}"# }.joined(separator: ",")
+        let newest = S.deployments(json("{\"deployments\":[\(deploy("z", "CANCELED", t + 9)),\(deploy("q", "CANCELED", t + 9)),\(deploy("r", "ERROR", t + 9))]}"), names: [:]) ?? []
+        let joined = S.joined(newest, S.projects(json("[\(live)]"))?.list ?? []).sorted { $0.id < $1.id }
+        check("deploy: only cancelled ones don't hide what's live", joined.map(\.id) == ["q", "r", "z"] && joined.map(\.phase) == [.canceled, .failed, .live])
         func settled(_ states: [String], _ hidden: Int = 0) -> String {
             let list = states.enumerated().map { deploy("p\($0.offset)", $0.element, t) }.joined(separator: ",")
             return S.settled(S.deployments(json(#"{"deployments":[\#(list)]}"#), names: [:]) ?? [], hidden: hidden)

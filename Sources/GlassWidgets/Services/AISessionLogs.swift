@@ -403,7 +403,7 @@ final class AISessionLogs {
         for line in lines.reversed() {
             // Most lines are bookkeeping; only parse the ones that can be a turn.
             guard claudeMarkers.contains(where: { line.range(of: $0) != nil }) else { continue }
-            guard let entry = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
+            guard let entry = AgentLogCursor.object(line),
                   let type = entry["type"] as? String else { continue }
             let at = (entry["timestamp"] as? String).flatMap(Self.date)
             switch type {
@@ -604,7 +604,7 @@ final class AISessionLogs {
         var tail = CodexTail()
         for line in lines.reversed() {
             if tail.working != nil && tail.rateLimits != nil { break }
-            guard let entry = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
+            guard let entry = AgentLogCursor.object(line),
                   entry["type"] as? String == "event_msg",
                   let payload = entry["payload"] as? [String: Any],
                   let kind = payload["type"] as? String else { continue }
@@ -641,7 +641,7 @@ final class AISessionLogs {
         defer { try? handle.close() }
         guard let head = try? handle.read(upToCount: headBytes),
               let end = head.firstIndex(of: 0x0A),
-              let entry = (try? JSONSerialization.jsonObject(with: head[..<end])) as? [String: Any],
+              let entry = AgentLogCursor.object(head[..<end]),
               let payload = entry["payload"] as? [String: Any] else { return miss() }
         let originator = (payload["originator"] as? String ?? "").lowercased()
         let meta = CodexMeta(cwd: payload["cwd"] as? String ?? "",

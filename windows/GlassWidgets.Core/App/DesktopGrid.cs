@@ -60,6 +60,16 @@ public sealed class DesktopGrid
         return All().Where(c => list.Any(f => f.Meets(Frame(c, 1)))).ToHashSet();
     }
 
+    /// <summary>
+    /// For a full screen: a little off the top right corner, and never right on top of another. Not compared exactly:
+    /// Windows rounds places to whole pixels, so with scaling a widget isn't quite where it was put.
+    /// </summary>
+    public static Box Staggered(Box visible, double width, double height, IReadOnlyCollection<Box> others)
+    {
+        Box Corner(int i) => new(visible.Right - width - 24 - i % 12 * 28 - i / 12 * 9, visible.Y + 24 + i % 12 * 28, width, height);
+        return Enumerable.Range(0, 100).Select(Corner).FirstOrDefault(c => !others.Any(o => Math.Abs(o.X - c.X) < 4 && Math.Abs(o.Y - c.Y) < 4), Corner(0));
+    }
+
     /// <summary>The free spot closest to `frame`, or null when the screen is full.</summary>
     public Cell? Nearest(Box frame, int span, HashSet<Cell> taken)
     {
@@ -203,6 +213,19 @@ internal sealed class DesktopGridSelfTest : SelfTest
     {
         Box[] screens = [new(0, 0, 1920, 1032), new(0, 0, 1536, 816), new(-2560, 200, 2560, 1392), new(0, 0, 1280, 672), new(0, 0, 500, 400)];
         var random = new Random(7);
+        foreach (var scale in new[] { 1, 1.25, 1.5, 1.75 })
+        {
+            var placed = new List<Box>();
+            for (var i = 0; i < 40; i++)
+            {
+                var b = DesktopGrid.Staggered(new(0, 0, 1920 / scale, 1032 / scale), i % 2 == 0 ? 164 : 358, 164, placed);
+                // Where it ends up once Windows has rounded its window, which starts 22 further out.
+                double Real(double v) => Math.Round((v - 22) * scale) / scale + 22;
+                b = b with { X = Real(b.X), Y = Real(b.Y) };
+                Check(!placed.Any(o => Math.Abs(o.X - b.X) < 3 && Math.Abs(o.Y - b.Y) < 3), $"a full screen at {scale} hides one widget behind another");
+                placed.Add(b);
+            }
+        }
         foreach (var screen in screens)
         {
             var grid = new DesktopGrid(screen);

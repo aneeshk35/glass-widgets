@@ -173,7 +173,7 @@ actor LocalCodeGit {
     // MARK: Whole scan
 
     func scan(_ saved: LocalCodeFolders.Saved, live: [String], maxAge: TimeInterval = 45) async -> LocalCodeScan {
-        if let last, last.saved == saved, Date().timeIntervalSince(last.at) < maxAge { return last.scan }
+        if let last, last.saved == saved, !FeatureStore.isDue(last.at, every: maxAge) { return last.scan }
         if let running, running.saved == saved { return await running.task.value }
         let task = Task { await self.fresh(saved, live: live) }
         running = (saved, task)
@@ -348,9 +348,9 @@ actor LocalCodeGit {
 
     private struct Refs { var heads: [(name: String, oid: String, upstream: String)] = []; var remotes: [String: String] = [:]; var remoteHead: String? }
 
-    static func run(_ git: String, _ folder: String, _ args: [String], timeout: TimeInterval = 30) async -> Shell.Output? {
+    static func run(_ git: String, _ folder: String, _ args: [String], timeout: TimeInterval = 30, limit: Int = 4 << 20) async -> Shell.Output? {
         // A file-watching helper the project may have set up must not start because a widget looked.
-        await Shell.run(git, ["-C", folder, "-c", "core.fsmonitor=false"] + args, timeout: timeout)
+        await Shell.run(git, ["-C", folder, "-c", "core.fsmonitor=false"] + args, timeout: timeout, limit: limit)
     }
 
     /// Asks git, except about a project untouched for two weeks: that one is only checked once an hour.

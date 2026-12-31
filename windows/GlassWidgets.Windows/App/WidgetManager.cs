@@ -17,6 +17,8 @@ internal sealed class WidgetManager : IDisposable
 
     private readonly Dictionary<string, GlassWindow> _windows = [];
     private readonly DispatcherTimer _watch = new() { Interval = TimeSpan.FromSeconds(2) };
+    /// <summary>Windows says nothing when Win+D is pressed with the desktop already in front, so this looks. A few window lookups each time.</summary>
+    private readonly DispatcherTimer _desktop = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private readonly Native.WinEventProc _onForeground;
     private readonly IntPtr _hook;
     private const string Marker = "Glass Widgets: bottom of the desktop";
@@ -36,8 +38,10 @@ internal sealed class WidgetManager : IDisposable
         AppHost.IsOn = kind => _windows.ContainsKey(kind) || (_previewing && settings.Enabled.Contains(kind));
         _marker = new(new System.Windows.Interop.HwndSourceParameters(Marker, 0, 0) { WindowStyle = unchecked((int)0x80000000), ExtendedWindowStyle = Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE });     // WS_POPUP, not visible
         Native.SetWindowPos(_marker.Handle, Native.HWND_BOTTOM, 0, 0, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOMOVE | Native.SWP_NOACTIVATE);
-        _watch.Tick += (_, _) => { FollowDesktop(); UpdateVisibility(); };
+        _watch.Tick += (_, _) => UpdateVisibility();
         _watch.Start();
+        _desktop.Tick += (_, _) => FollowDesktop();
+        _desktop.Start();
         _onForeground = (_, _, _, _, _, _, _) =>
         {
             FollowDesktop();
@@ -52,6 +56,7 @@ internal sealed class WidgetManager : IDisposable
     public void Dispose()
     {
         _watch.Stop();
+        _desktop.Stop();
         Native.UnhookWinEvent(_hook);
         _marker.Dispose();
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnScreens;
@@ -228,9 +233,7 @@ internal sealed class WidgetManager : IDisposable
             var taken = grid.TakenBy(others);
             if ((near is { } at ? grid.Nearest(at, span, taken) : grid.FirstFree(span, taken)) is { } cell) return grid.Frame(cell, span);
         }
-        // Full: a little off the top right corner, so it can be seen and moved, and never right on top of another.
-        Box Corner(int i) => new(screens[0].Right - w.Frame.Width - 24 - i % 12 * 28 - i / 12 * 9, screens[0].Y + 24 + i % 12 * 28, w.Frame.Width, w.Frame.Height);
-        return Enumerable.Range(0, 100).Select(Corner).FirstOrDefault(c => !others.Any(o => o.X == c.X && o.Y == c.Y), Corner(0));
+        return DesktopGrid.Staggered(screens[0], w.Frame.Width, w.Frame.Height, others);
     }
 
     /// <summary>Lines widgets up on the grid. Works while positions are locked too, since it's asked for. `gather` brings them all to the main screen.</summary>

@@ -94,7 +94,7 @@ final class SpendPrices: @unchecked Sendable {
 
     func refreshIfNeeded() async {
         let old = saved
-        guard Date().timeIntervalSince(old?.checked ?? .distantPast) > 86_400, Date().timeIntervalSince(lastTry) > 3600 else { return }
+        guard FeatureStore.isDue(old?.checked ?? .distantPast, every: 86_400), FeatureStore.isDue(lastTry, every: 3600) else { return }
         lastTry = Date()
         guard let reply = await Net.send(Self.list, headers: old?.tag.map { ["If-None-Match": $0] } ?? [:], timeout: 60) else { return }
         var next: Saved
@@ -114,7 +114,8 @@ final class SpendPrices: @unchecked Sendable {
         var out: [String: SpendRate] = [:]
         for provider in ["anthropic", "openai"] {
             guard let models = (all[provider] as? [String: Any])?["models"] as? [String: [String: Any]] else { return nil }
-            for (id, model) in models {
+            // Dated versions first, so an old one's price never replaces what the plain name costs now.
+            for (id, model) in models.sorted(by: { (plain($0.key) == $0.key ? 1 : 0, $0.key) < (plain($1.key) == $1.key ? 1 : 0, $1.key) }) {
                 guard let cost = model["cost"] as? [String: Any], let base = price(cost, provider), base.sane else { continue }
                 var rate = SpendRate(base: base)
                 if let tier = (cost["tiers"] as? [[String: Any]])?.first, let t = tier["tier"] as? [String: Any],

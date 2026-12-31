@@ -33,8 +33,10 @@ final class NextTicketStore: OpsStore {
     @Published private(set) var more = false
     /// One of the two sources that didn't answer while the other did.
     @Published private(set) var missing: OpsProblem?
+    /// GitHub left something out, usually because an organization wants a fresh sign-in.
+    @Published private(set) var partial = false
     // Only touched by `refresh`: the last good answer of each source.
-    private var github: (tickets: [Ticket], total: Int)?
+    private var github: (tickets: [Ticket], total: Int, partial: Bool)?
     private var linear: (tickets: [Ticket], total: Int, more: Bool)?
     private var linearKey: String?
 
@@ -95,22 +97,23 @@ final class NextTicketStore: OpsStore {
         if let githubProblem, key == nil || linearProblem != nil { return fail(githubProblem.kind == .noTool ? linearProblem ?? githubProblem : githubProblem) }
         let all = Self.ranked((github?.tickets ?? []) + (linear?.tickets ?? []), now: Date())
         let count = (github?.total ?? 0) + (linear?.total ?? 0)
-        let more = linear?.more ?? false
+        let more = linear?.more ?? false, partial = github?.partial ?? false
         let left = githubProblem?.kind == .noTool ? linearProblem : githubProblem ?? linearProblem
         publish {
             if self.tickets != all { self.tickets = all }
             if self.total != count { self.total = count }
             if self.more != more { self.more = more }
             if self.missing != left { self.missing = left }
+            if self.partial != partial { self.partial = partial }
             self.succeed(pace: left == nil ? nil : 120)
         }
     }
 
-    private static func readGitHub() async -> Result<([Ticket], Int), OpsProblem> {
+    private static func readGitHub() async -> Result<([Ticket], Int, Bool), OpsProblem> {
         if case .failure(let p) = await GitHubOps.shared.viewer() { return .failure(p) }
         switch await GitHubOps.graphql(githubQuery, ["q": "is:issue is:open archived:false assignee:@me sort:updated-desc"]) {
         case .failure(let p): return .failure(p)
-        case .success(let r): return parseGitHub(r.data).map { .success($0) } ?? .failure(OpsProblem(.failed, "GitHub"))
+        case .success(let r): return parseGitHub(r.data).map { .success(($0.0, $0.1, r.partial)) } ?? .failure(OpsProblem(.failed, "GitHub"))
         }
     }
 
@@ -294,10 +297,16 @@ final class NextTicketStore: OpsStore {
         ]
     }
 
+    /// The simple look without a ticket.
+    static func empty(_ missing: OpsProblem?, partial: Bool) -> Glance {
+        if let missing { return Glance(value: "", caption: "\(missing.service) unchecked", art: .symbol("questionmark")) }
+        return Glance(value: "", caption: partial ? "none seen, some hidden" : "nothing assigned", art: .symbol(partial ? "questionmark" : "checkmark"))
+    }
+
     override func glance(at now: Date) -> Glance {
         if let g = placeholder() { return g }
         guard let t = tickets.first else {
-            return aged(Glance(value: "", caption: missing == nil ? "nothing assigned" : "\(missing!.service) unchecked", art: .symbol(missing == nil ? "checkmark" : "questionmark")), at: now)
+            return aged(Self.empty(missing, partial: partial), at: now)
         }
         let why = Self.reasons(t, now: now).prefix(2).joined(separator: ", ")
         return aged(Glance(value: t.number, caption: why.isEmpty ? (total == 1 ? "your only issue" : "first of \(total)") : why,
@@ -325,7 +334,9 @@ struct NextTicketWidget: FeatureWidget {
                 } else if let missing = store.missing {
                     OpsHint(problem: missing) { store.refreshNow() }
                 } else {
-                    OpsCalm(symbol: "checkmark", title: "Nothing assigned to you", detail: "New issues show up here when someone assigns them.")
+                    OpsCalm(symbol: "checkmark", title: "Nothing assigned to you",
+                            detail: store.partial ? "But GitHub hid some issues. An organization may want you to sign in again."
+                                : "New issues show up here when someone assigns them.")
                 }
             }
         }
@@ -333,6 +344,7 @@ struct NextTicketWidget: FeatureWidget {
 
     private var note: String {
         if let missing = store.missing { return "\(missing.service): \(missing.short.lowercased())" }
+        if store.partial { return "Some are hidden" }
         return store.total > 1 ? "\(store.total)\(store.more ? "+" : "") open" : ""
     }
 

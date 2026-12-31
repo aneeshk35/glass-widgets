@@ -140,7 +140,8 @@ internal static class WebSignIn
         // Anything still asking with the old sign-in would only bring it back.
         foreach (var p in Pages.Where(p => p.Name == name).ToList()) p.Close();
         if (!Installed) return !Directory.Exists(Folder);
-        return await WithPage(name, async page => { await page.Clear(); return (await page.AllCookies()).Count == 0; });
+        // With a limit, because signing in waits for this.
+        return await WithPage(name, async page => { await page.Clear().WaitAsync(TimeSpan.FromMinutes(1)); return (await page.AllCookies()).Count == 0; });
     }
 
     /// <summary>Waits for a sign-out that's still going on. A window opened meanwhile would find the old sign-in and take it for a new one.</summary>

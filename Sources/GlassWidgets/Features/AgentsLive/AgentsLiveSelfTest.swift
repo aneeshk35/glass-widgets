@@ -98,6 +98,8 @@ enum AgentsLiveSelfTest {
             fitting += 1
             if drawn(s) > three + 0.5 { bad.append("cut off although it was said to fit: \(s.debugDescription)"); break }
         }
+        // This one measured three lines and was drawn on four.
+        check(!ApprovalInboxQuestion.fits("漢字かな\n/usr/local/share/\"$(x)\" && /usr/local/share/\t-la 漢字かなé-la && /usr/local/share/\"$(x)\" "), "tabs can hide the end")
         check(fitting > 30 && ApprovalInboxQuestion.fits("npm run build && npx vercel deploy --prebuilt") && !ApprovalInboxQuestion.fits(ask?.brief ?? ""), "what fits")
 
         let allow = ApprovalInboxStore.response(.allow), deny = ApprovalInboxStore.response(.deny)

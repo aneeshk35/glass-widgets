@@ -420,7 +420,7 @@ final class LinkService: NSObject, ObservableObject {
     private func publishNearbySoon() {
         guard !nearbyPublishPending else { return }
         nearbyPublishPending = true
-        let wait = max(0, 1 - Date().timeIntervalSince(lastNearbyPublish))
+        let wait = min(max(0, 1 - Date().timeIntervalSince(lastNearbyPublish)), 1)
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
             guard let self else { return }
             self.nearbyPublishPending = false

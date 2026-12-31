@@ -336,7 +336,8 @@ struct AIStatusWidget: FeatureWidget {
             guard let at = store.checkedAt else { return "Couldn't check. No reply yet." }
             return "Couldn't check. Last reply \(DateText.short(at, from: now)) ago."
         }
-        if store.unknownCount > 0 { return "The others are working" }
+        // One in planned upkeep isn't working either.
+        if store.unknownCount > 0 { return store.resting == nil ? "The others are working" : "\(store.unknownCount) didn't reply" }
         if let s = store.resting { return "\(s.title) has planned upkeep" }
         return "All working"
     }

@@ -88,7 +88,7 @@ enum AgentTurnEnd: Equatable {
 
     static func claude(_ lines: [Data]) -> AgentTurnEnd? {
         for line in lines.reversed() {
-            guard let e = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any], e["isSidechain"] as? Bool != true else { continue }
+            guard let e = AgentLogCursor.object(line), e["isSidechain"] as? Bool != true else { continue }
             // Being tried again after an error.
             if e["type"] as? String == "system", e["subtype"] as? String == "api_error" { return .open }
             guard e["type"] as? String == "assistant", e["isApiErrorMessage"] as? Bool == true else {
@@ -103,7 +103,7 @@ enum AgentTurnEnd: Equatable {
 
     static func codex(_ lines: [Data]) -> AgentTurnEnd? {
         for line in lines.reversed() {
-            guard let e = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any], e["type"] as? String == "event_msg" else { continue }
+            guard let e = AgentLogCursor.object(line), e["type"] as? String == "event_msg" else { continue }
             switch (e["payload"] as? [String: Any])?["type"] as? String {
             case "task_started": return .open
             case "task_complete": return .finished
@@ -214,7 +214,32 @@ struct AgentLogCursor: Codable, Equatable {
     }
 
     static func object(_ line: UnsafeRawBufferPointer) -> [String: Any]? {
-        let data = Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: line.baseAddress!), count: line.count, deallocator: .none)
-        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        object(Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: line.baseAddress!), count: line.count, deallocator: .none))
+    }
+
+    /// One line of a log. Tools that cut text can leave half an emoji ("\ud83d") in it, and one of those
+    /// would make the whole line unreadable, so it's replaced and the line read again.
+    static func object(_ line: Data) -> [String: Any]? {
+        if let found = try? JSONSerialization.jsonObject(with: line) { return found as? [String: Any] }
+        return mended(line).flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
+    }
+
+    /// The line with every half of a surrogate pair written as U+FFFD, or nil when there is none.
+    private static func mended(_ line: Data) -> Data? {
+        let b = [UInt8](line)
+        func unit(_ i: Int) -> UInt16? {
+            guard i + 5 < b.count, b[i] == UInt8(ascii: "\\"), b[i + 1] == UInt8(ascii: "u") else { return nil }
+            return UInt16(String(decoding: b[(i + 2)...(i + 5)], as: UTF8.self), radix: 16)
+        }
+        var out: [UInt8] = [], i = 0, kept = 0
+        while i < b.count {
+            guard b[i] == UInt8(ascii: "\\") else { i += 1; continue }
+            guard let u = unit(i), (0xD800...0xDFFF).contains(u) else { i += 2; continue }
+            if u < 0xDC00, let low = unit(i + 6), (0xDC00...0xDFFF).contains(low) { i += 12; continue }
+            out += b[kept..<i] + Array("\\ufffd".utf8)
+            i += 6
+            kept = i
+        }
+        return kept == 0 ? nil : Data(out + b[kept...])
     }
 }

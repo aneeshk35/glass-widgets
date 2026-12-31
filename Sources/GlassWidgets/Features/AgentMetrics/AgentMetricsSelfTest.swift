@@ -35,6 +35,14 @@ enum AgentMetricsSelfTest {
         check(rates?.count == 3 && rates?["claude-new-9"]?.base == SpendPrice(3, 15, read: 0.3, write5: 3.75, write60: 6), "price list")
         check(rates?["claude-tier-9"]?.above == 100_000 && rates?["claude-tier-9"]?.long?.output == 10 && rates?["gpt-9"]?.base.write5 == 2, "price list tiers")
         check(SpendPrices.parse(["x": 1]) == nil, "a strange reply is ignored")
+        // Several, since a dictionary's order changes with every launch.
+        let dated = Dictionary(uniqueKeysWithValues: (1...9).flatMap { [("gpt-\($0)", ["cost": ["input": 2, "output": 8]]), ("gpt-\($0)-2026-01-02", ["cost": ["input": 5, "output": 15]])] }
+                               + [("gpt-old-2026-01-02", ["cost": ["input": 1, "output": 3]])]) as [String: [String: Any]]
+        let plain = SpendPrices.parse(["anthropic": ["models": [String: [String: Any]]()], "openai": ["models": dated]])
+        check((1...9).allSatisfy { plain?["gpt-\($0)"]?.base.output == 8 } && plain?["gpt-old"]?.base.output == 3, "a dated version doesn't set the price of the plain name")
+        let spent = AISpendStore.Summary(days: [.init(id: 1, letter: "T", cost: 4)])
+        check(AISpendStore.glance(spent, .none).caption == "today at API prices" && AISpendStore.glance(spent, .unreadable).caption == "couldn't read the logs"
+              && AISpendStore.glance(spent, .unreadable).value.isEmpty, "an old sum isn't today's")
 
         // MARK: Claude Code's log
         func claude(_ s: String) -> [SpendEvent] { Data(s.utf8).withUnsafeBytes { SpendFile.claude($0) } }
@@ -43,6 +51,7 @@ enum AgentMetricsSelfTest {
         }
         let one = claude(reply("m1", 5))
         check(one.count == 1 && one[0].tokens == SpendTokens(input: 2, read: 100, write5: 10, write60: 20, output: 5), "reads a reply")
+        check(claude(reply("m1", 5, extra: ",\"x\":\"cut \\ud83d\"")) == one, "counts a reply with half an emoji")
         let two = claude(reply("m2", 5, extra: ",\"iterations\":[{\"type\":\"message\",\"input_tokens\":1},{\"type\":\"advisor_message\",\"model\":\"claude-fable-5-2\",\"input_tokens\":7,\"output_tokens\":3}]"))
         check(two.count == 2 && two[1].use.model == "claude-fable-5-2" && two[1].tokens == SpendTokens(input: 7, output: 3) && two[0].key != two[1].key, "an advisor is counted by itself")
         check(claude(reply("m3", 5).replacingOccurrences(of: "claude-opus-5-6", with: "<synthetic>")).isEmpty, "made-up replies cost nothing")

@@ -64,7 +64,7 @@ final class SchoolWorkStore: FeatureStore {
         // Classroom is asked less while the widget is covered, so it's looked at again when it's not.
         seen = NotificationCenter.default.addObserver(forName: .widgetsVisibilityChanged, object: nil, queue: .main) { [weak self] _ in
             guard let self, self.active, self.connection?.classroom == .direct, WidgetManager.shared.anyVisible,
-                  Date() >= self.classroomPause, Date().timeIntervalSince(self.classroomTried) >= 540 else { return }
+                  Date() >= self.classroomPause, FeatureStore.isDue(self.classroomTried, every: 540) else { return }
             self.refreshNow()
         }
         let on = connection != nil
@@ -331,7 +331,7 @@ final class SchoolWorkStore: FeatureStore {
         let (asksClassroom, known, hint) = await MainActor.run { () -> (Bool, SchoolSnapshot, Int?) in
             checking = true
             let now = Date(), wait: TimeInterval = WidgetManager.shared.anyVisible ? 540 : 3_500
-            let asks = c.classroom == .direct && now >= classroomPause && now.timeIntervalSince(classroomTried) >= wait
+            let asks = c.classroom == .direct && now >= classroomPause && FeatureStore.isDue(classroomTried, every: wait, now: now)
             if asks, vault.round == round { classroomTried = now }
             // Every account is looked at after a launch, a change, and while this one has no classes.
             let hint = classroom == .unchecked || classroom == .trouble(.empty) ? nil : data.classroomAccount

@@ -36,6 +36,14 @@ enum AgentLogsSelfTest {
             try? p.run()
             return p
         }
+        // MARK: Half an emoji
+        func text(_ s: String) -> String? { AgentLogCursor.object(Data("{\"a\":\"\(s)\"}".utf8))?["a"] as? String }
+        check(text("x \\ud83d y") == "x \u{FFFD} y" && text("\\ude00\\ud83d") == "\u{FFFD}\u{FFFD}" && text("\\ud83d\\n") == "\u{FFFD}\n", "half an emoji doesn't hide its line")
+        check(text("\\ud83d\\ude00") == "😀" && text("\\ud83d\\ud83d\\ude00") == "\u{FFFD}😀" && text("\\\\ud83d \\ud83d") == "\\ud83d \u{FFFD}", "a whole one stays")
+        check(AgentLogCursor.object(Data("{\"a\":\"\\ud83".utf8)) == nil && AgentLogCursor.object(Data("{\"a\":\"\\ud83d".utf8)) == nil, "half a line is still no line")
+        let said = "{\"type\":\"assistant\",\"timestamp\":\"\(iso(5))\",\"message\":{\"stop_reason\":\"end_turn\",\"content\":[{\"type\":\"text\",\"text\":\"done \\ud83d\"}]}}"
+        check(AISessionLogs.parseClaude([Data(call(9).utf8), Data(said.utf8)])?.state == .idle, "a last reply with half an emoji ends the turn")
+
         let quiet = start("read x"), busy = start("sleep 20 & wait")
         defer { for p in [quiet, busy] where p.isRunning { kill(ai_child(p.processIdentifier), SIGTERM); p.terminate() } }
         Thread.sleep(forTimeInterval: 0.3)

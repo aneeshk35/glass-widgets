@@ -120,6 +120,20 @@ enum LimitText {
         return reset.map { "\(pct) · resets \(time($0, now: now))" } ?? "\(pct) used"
     }
 
+    /// Numbers at least this old say so.
+    static let old: TimeInterval = 30 * 60
+
+    static func isOld(_ updated: Date?, at now: Date) -> Bool { updated.map { now.timeIntervalSince($0) >= old } ?? false }
+
+    /// Like `describe`, with the age of old numbers: "62% · 2h ago". A limit that's hit until a known
+    /// time still is, and one that has reset since doesn't depend on them.
+    static func describe(_ w: UsageWindow, updated: Date?, at now: Date) -> String {
+        let text = describe(w, at: now), used = w.fractionUsed(at: now) ?? 0
+        guard let updated, isOld(updated, at: now), used < 0.999 || w.resetsAt == nil, w.resetsAt.map({ $0 > now }) ?? true else { return text }
+        let short = used >= 0.999 || w.usedFraction == nil ? text : "\(Int((used * 100).rounded()))%"
+        return "\(short) · \(DateText.short(updated, from: now)) ago"
+    }
+
     /// "3:40 PM" today or tomorrow morning, "Thu" this week, "Dec 3" after that.
     static func time(_ date: Date, now: Date) -> String {
         let ahead = date.timeIntervalSince(now)
@@ -461,6 +475,13 @@ enum AILimitsSelfTest {
         check("text: percent", LimitText.describe(session, at: now).hasPrefix("62% · resets "))
         check("text: counts", LimitText.describe(grok!, at: now) == "24 of 25 left")
         check("text: hit", LimitText.describe(waiting!, at: now).hasPrefix("Limit hit · until "))
+        let known = now.addingTimeInterval(-45 * 60)
+        check("text: new numbers have no age", LimitText.describe(session, updated: now, at: now) == LimitText.describe(session, at: now))
+        check("text: old numbers say so", LimitText.describe(session, updated: known, at: now) == "62% · 45m ago" && LimitText.describe(grok!, updated: known, at: now) == "24 of 25 left · 45m ago")
+        check("text: an old limit with a time is still hit", LimitText.describe(waiting!, updated: known, at: now) == LimitText.describe(waiting!, at: now))
+        var full = session
+        full.usedFraction = 1; full.resetsAt = nil
+        check("text: an old limit without a time says its age", LimitText.describe(full, updated: known, at: now) == "Limit hit · 45m ago")
         check("text: past reset counts as unused", LimitText.describe(session, at: now.addingTimeInterval(7200)) == "0% used")
         let status = AILimitStatus(windows: [session, grok!])
         check("most constrained", status.mostConstrained(at: now)?.id == "a")

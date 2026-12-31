@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using GlassLink;
 
 namespace GlassWidgets.Windows;
@@ -23,8 +24,11 @@ internal sealed class DevicesPage : ContentControl
         Focusable = false;
         _address = O.Field("192.168.1.20", onEnter: _ => PairAddress());
         Content = _panel;
-        Loaded += (_, _) => { _link.Changed += Queue; Rebuild(); };
-        Unloaded += (_, _) => _link.Changed -= Queue;
+        // With no other computer around the link has no news, but "Last seen 2m ago" still gets old.
+        var clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+        clock.Tick += (_, _) => Rebuild();
+        Loaded += (_, _) => { _link.Changed += Queue; clock.Start(); Rebuild(); };
+        Unloaded += (_, _) => { _link.Changed -= Queue; clock.Stop(); };
         Rebuild();
     }
 

@@ -201,7 +201,9 @@ enum ClassicGlances {
                 guard let (site, window) = worst, let used = window.fractionUsed(at: now) else {
                     return Glance(value: "", caption: "Sign in for limits", art: .symbol("gauge.with.dots.needle.33percent"))
                 }
-                return Glance(value: "\(Int((used * 100).rounded()))", unit: "%", caption: "\(site.title) used", art: .ring(used), alert: used >= 0.85)
+                let updated = limits.status[site]?.updated
+                let age = LimitText.isOld(updated, at: now) ? "· \(DateText.short(updated!, from: now)) ago" : "used"
+                return Glance(value: "\(Int((used * 100).rounded()))", unit: "%", caption: "\(site.title) \(age)", art: .ring(used), alert: used >= 0.85)
             })
         case .tasks:
             return AnyView(SimpleWidget(source: s.tasks) { store, now in

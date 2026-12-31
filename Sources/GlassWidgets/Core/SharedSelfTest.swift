@@ -17,6 +17,20 @@ enum SharedSelfTest {
         ]
         for (typed, wanted) in servers { expect(Secrets.server(typed, fallback: "cloud.example.com") == wanted, "server: \(typed ?? "nothing")") }
 
+        // Without keys a redirect may go to another site, but never from the web to a program on this Mac.
+        let hops: [(String, String, Bool, Bool)] = [
+            ("https://a.example.com/x", "https://a.example.com/y", true, true), ("https://a.example.com", "https://b.example.com", false, true),
+            ("https://a.example.com", "https://b.example.com", true, false), ("https://a.example.com", "http://localhost:11434", false, false),
+            ("https://a.example.com", "http://a.example.com", false, false), ("http://localhost:11434/a", "http://localhost:11434/b", false, true),
+            ("http://localhost:11434", "http://localhost:3000", false, false), ("https://a.example.com", "ftp://a.example.com", false, false),
+            ("https://a.example.com", "https://localhost:8443/", false, false), ("https://a.example.com", "https://127.0.0.1/", false, false), ("http://localhost:3000", "https://localhost:3443", false, true),
+        ]
+        for (from, to, keys, follow) in hops { expect(Net.mayFollow(from: URL(string: from), to: URL(string: to), keys: keys) == follow, "redirect: \(from) to \(to)") }
+
+        let now = Date()
+        expect(!FeatureStore.isDue(now - 30, every: 60, now: now) && FeatureStore.isDue(now - 60, every: 60, now: now) && FeatureStore.isDue(.distantPast, every: 60, now: now), "refresh: when it's due")
+        expect(FeatureStore.isDue(now + 7_200, every: 60, now: now), "refresh: a clock that was ahead doesn't hold it up")
+
         expect(ConfirmChip.pause >= 0.6, "confirm: a double-click can't answer")
 
         // Commands: exit codes, both ends of long output, and nothing left running after a timeout.

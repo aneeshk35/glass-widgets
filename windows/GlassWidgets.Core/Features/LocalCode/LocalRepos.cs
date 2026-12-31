@@ -200,9 +200,12 @@ public sealed class LocalGit
 
     public LocalGit(Runner git) => _git = git;
 
+    /// <summary>Longer answers are cut off here.</summary>
+    internal const int Most = 16 << 20;
+
     private static Task<Shell.Output?> Run(string folder, string[] args, double timeout) =>
         // A file-watching helper the project may have set up must not start because a widget looked. Agents nest folders deep, past Windows' old limit.
-        Shell.Run("git", ["-C", folder, "-c", "core.fsmonitor=false", "-c", "core.longpaths=true", .. args], env: new() { ["LC_ALL"] = "C" }, timeout: timeout, limit: 16 << 20);
+        Shell.Run("git", ["-C", folder, "-c", "core.fsmonitor=false", "-c", "core.longpaths=true", .. args], env: new() { ["LC_ALL"] = "C" }, timeout: timeout, limit: Most);
 
     // ---- Whole scan
 
@@ -359,8 +362,8 @@ public sealed class LocalGit
         catch (Exception e) when (CodePath.IsFileTrouble(e)) { return null; }
     }
 
-    /// <summary>git answered, and saw everything: what it can't open it only mentions on the side, and then calls the rest clean.</summary>
-    public static bool Sure(Shell.Output? o) => o is { Ok: true } && !new[] { "could not open directory", "Permission denied", "Filename too long", "failed to" }.Any(o.Err.Contains);
+    /// <summary>git answered in full, and saw everything: what it can't open it only mentions on the side, and then calls the rest clean.</summary>
+    public static bool Sure(Shell.Output? o) => o is { Ok: true, Out.Length: < Most } && !new[] { "could not open directory", "Permission denied", "Filename too long", "failed to" }.Any(o.Err.Contains);
 
     /// <summary>git's refusal to read a folder that belongs to another account ("detected dubious ownership").</summary>
     public static bool IsUntrusted(Shell.Output? o) => o is { Ok: false } && (o.Err.Contains("dubious ownership") || o.Err.Contains("safe.directory"));

@@ -18,6 +18,8 @@ internal sealed class FoundationSelfTest : SelfTest
         Check(!Follows("https://a.com/x", "https://a.com:444/y", headers: true), "another port is another server");
         Check(!Follows("https://a.com/x", "http://a.com/x"), "never down to plain http");
         Check(!Follows("https://a.com/x", "http://localhost:3000/delete") && !Follows("https://a.com/x", "http://127.0.0.1/"), "never from the web to this PC");
+        Check(!Follows("https://a.com/x", "https://localhost:8443/") && !Follows("https://a.com/x", "https://127.0.0.1/") && !Follows("https://a.com/x", "https://[::1]:8443/"), "nor with https");
+        Check(Follows("http://localhost:3000/", "https://localhost:3443/"), "a local tool to its https address");
         Check(Follows("http://localhost:11434/a", "http://localhost:11434/b", headers: true), "a local tool to itself");
 
         Equal(Shell.Quote("plain-1.txt"), "plain-1.txt", "nothing to quote");
@@ -35,5 +37,16 @@ internal sealed class FoundationSelfTest : SelfTest
         Check(AppPaths.WriteSafely(path, "one"u8) && AppPaths.WriteSafely(path, "two"u8) && Encoding.UTF8.GetString(await File.ReadAllBytesAsync(path)) == "two", "a file is replaced");
         Check(Directory.GetFiles(AppPaths.Data, "foundation-test.json.*.tmp").Length == 0, "no temp file left");
         File.Delete(path);
+
+        // A folder in the file's place can never be written over.
+        var stuck = AppPaths.File("foundation-stuck.json");
+        Directory.CreateDirectory(stuck);
+        Check(!AppPaths.WriteSafely(stuck, "one"u8), "it can't be written");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 0; i < 10; i++) AppPaths.WriteSafely(stuck, "one"u8);
+        Check(clock.Elapsed < TimeSpan.FromSeconds(2), "a file that stays locked is waited for once, not at every save");
+        Directory.Delete(stuck);
+        Check(AppPaths.WriteSafely(stuck, "two"u8), "and it's written as soon as it can be");
+        File.Delete(stuck);
     }
 }

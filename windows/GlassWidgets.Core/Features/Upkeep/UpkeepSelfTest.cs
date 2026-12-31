@@ -62,7 +62,7 @@ public sealed class UpkeepSelfTest : SelfTest
         Equal(Cli.Argument(" fix it now\n"), "fix it now", "a normal prompt is unchanged");
         Equal(Cli.TerminalArgument("say \"hi there\" (\"ok\")"), "say \u201Chi there\u201D (\u201Cok\u201D)", "straight quotes can't end the argument");
         Equal(Cli.TerminalArgument(@"look in C:\code\"), @"look in C:\code\ ", "a backslash at the end can't either");
-        Check(!Cli.TerminalArgument("wrap \u201Aa\u2018 and \u201Bb").Any(c => c is '\u201A' or '\u201B'), "nor the low and reversed quotes that PowerShell also ends a text with");
+        Equal(Shell.Quote(Cli.TerminalArgument("wrap \u201Aa\u2018 and \u201Bb")), "'wrap \u201A\u201Aa\u2018\u2018 and \u201B\u201Bb'", "nor the low and reversed quotes that PowerShell also ends a text with, and they stay as typed");
         Check(!Cli.TerminalArgument("a\" --dangerously-skip-permissions \"b").Contains('"'), "no quotes are left");
         Equal(Cli.PermissionArguments("bypassPermissions"), ["--permission-mode", "default"], "skipping checks is turned back");
         Check(Cli.PermissionArguments("acceptEdits").Length == 0 && Cli.PermissionArguments(null).Length == 0, "other modes add nothing");
@@ -304,6 +304,8 @@ public sealed class UpkeepSelfTest : SelfTest
         Check(McpHealthStore.Parse("Error: something broke") == null && McpHealthStore.Parse("") == null, "nonsense isn't healthy");
         var store = new McpHealthStore(true);
         Check(store.Glance(DateTime.UtcNow) is { Value: "5/7", Caption: "2 need a look", Alert: true } && store.Footer(DateTime.UtcNow) == "5 connected, 4m ago", "server words");
+        string Said(double ago, string? problem = null) { store.Pose([new("docs", McpHealthStore.ServerState.Connected)], Now.AddSeconds(-ago), problem); return store.Glance(Now).Caption; }
+        Equal((Said(60), Said(7300), Said(7300, "Couldn't check")), ("tools connected", "connected 2h ago", "couldn't check, 2h old"), "old answers say so");
         Equal(new McpHealthStore(false).Glance(Now).Caption, "not checked yet", "never says fine before checking");
     }
 
@@ -515,6 +517,7 @@ public sealed class UpkeepSelfTest : SelfTest
         Equal(Out(0, """{"type":"result","subtype":"success","is_error":false,"result":"All good.\nMore","session_id":"s1","permission_denials":[{}]}"""), new(true, "All good.", 1, "s1"), "an answer");
         Check(!Out(0, """{"type":"result","subtype":"success","is_error":true,"result":"Limit reached"}""").Ok && !Out(0, """{"type":"result","subtype":"error_max_turns","is_error":false}""").Ok, "errors that look like answers");
         Equal(Out(0, """[{"type":"system"},{"type":"result","subtype":"success","result":"Hi"}]""").Line, "Hi", "a list");
+        Equal(Out(0, """{"type":"result","subtype":"success","result":"cut \ud83d","session_id":"s1"}"""), new(true, "Done", 0, "s1"), "half an emoji doesn't lose the answer");
         Equal(Out(0, ""), new(false, "No answer came back"), "no answer");
         Equal(Out(1, "", "Error: bad\n").Line, "Error: bad", "an error");
         Equal(PromptQueueStore.Arguments(null), ["-p", "--output-format", "json"], "arguments");

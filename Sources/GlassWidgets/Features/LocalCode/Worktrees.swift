@@ -144,11 +144,14 @@ final class WorktreesStore: FeatureStore {
     }
 
     /// `git worktree remove` also deletes ignored files without a word, so a .env that exists only
-    /// here (or differs from the main folder's) means the folder isn't safe to delete.
+    /// here (or differs from the main folder's) means the folder isn't safe to delete. The same goes for
+    /// a file git was told to overlook (skip-worktree, assume-unchanged): a change in it shows up nowhere.
     static func onlyHere(_ git: String, tree: String, main: String) async -> String? {
-        guard let out = await LocalCodeGit.run(git, tree, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"]), out.ok else {
-            return "couldn't check"
-        }
+        // A longer answer is cut off, and then it isn't known what else is there.
+        let most = 64 << 20
+        guard let out = await LocalCodeGit.run(git, tree, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], limit: most), out.ok,
+              let tracked = await LocalCodeGit.run(git, tree, ["ls-files", "-v", "-z"], limit: most), tracked.ok,
+              max(out.out.utf8.count, tracked.out.utf8.count) < most else { return "couldn't check" }
         let fm = FileManager.default
         func own(_ relative: String) -> Bool {
             let here = "\(tree)/\(relative)", there = "\(main)/\(relative)"
@@ -158,6 +161,12 @@ final class WorktreesStore: FeatureStore {
         /// Keys someone put inside a folder that's otherwise made again.
         func keys(in folder: String) -> String? {
             ((try? fm.contentsOfDirectory(atPath: "\(tree)/\(folder)")) ?? []).first { $0.hasPrefix(".env") && own("\(folder)/\($0)") }.map { "has its own \($0)" }
+        }
+        // "S path" is skip-worktree and a small letter assume-unchanged. A sparse checkout marks files that aren't here at all.
+        // By bytes: there can be very many, and a name that starts with an accent would swallow the space before it.
+        for entry in tracked.out.utf8.split(separator: 0) where entry.first.map({ $0 == UInt8(ascii: "S") || $0 >= UInt8(ascii: "a") }) == true {
+            let path = String(Substring(entry.dropFirst(2)))
+            if fm.fileExists(atPath: "\(tree)/\(path)"), own(path) { return "has its own \((path as NSString).lastPathComponent)" }
         }
         for entry in out.out.split(separator: "\0").map(String.init) {
             if entry.hasSuffix("/") {

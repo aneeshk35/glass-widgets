@@ -35,7 +35,7 @@ actor AgentToolsIndex {
 
     /// Newest first. A list younger than `maxAge` is reused, so several widgets share one look.
     func sessions(maxAge: TimeInterval = 20) -> [AgentToolsSession] {
-        if let last, Date().timeIntervalSince(last.at) < maxAge { return last.sessions }
+        if let last, !FeatureStore.isDue(last.at, every: maxAge) { return last.sessions }
         let files = (claudeFiles() + codexFiles()).sorted { $0.mtime > $1.mtime }.prefix(Self.limit)
         var keep: [String: Known] = [:]
         var out: [AgentToolsSession] = []
@@ -157,7 +157,7 @@ actor AgentToolsIndex {
         return data.split(separator: 0x0A).map { Data($0) }
     }
 
-    private static func object(_ line: Data) -> [String: Any]? { (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] }
+    private static func object(_ line: Data) -> [String: Any]? { AgentLogCursor.object(line) }
     private static func has(_ line: Data, _ text: String) -> Bool { line.range(of: Data(text.utf8)) != nil }
 
     static func claudeHead(_ lines: [Data]) -> Head {

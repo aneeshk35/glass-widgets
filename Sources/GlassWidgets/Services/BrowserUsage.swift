@@ -211,7 +211,7 @@ final class BrowserUsage: ObservableObject {
         let due = sites.filter { site in
             guard !checking.contains(site) else { return false }
             guard let last = lastRun[site] else { return true }
-            return now.timeIntervalSince(last) >= (force ? 10 : Self.interval - 5)
+            return FeatureStore.isDue(last, every: force ? 10 : Self.interval - 5, now: now)
         }
         guard !due.isEmpty else { return }
         due.forEach { lastRun[$0] = now; checking.insert($0) }

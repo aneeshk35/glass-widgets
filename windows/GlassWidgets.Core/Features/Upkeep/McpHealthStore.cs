@@ -40,6 +40,9 @@ public sealed class McpHealthStore : WidgetStore
 
     private volatile bool _asked;
 
+    /// <summary>For checking the words. Sample stores only.</summary>
+    internal void Pose(List<Server> servers, DateTime at, string? problem) { if (IsSample) (Servers, Checked, Problem) = (servers, at, problem); }
+
     /// <summary>Without Claude Code, only looks whether it's there by now, which costs next to nothing.</summary>
     public override TimeSpan Interval => Installed == false ? TimeSpan.FromSeconds(60) : EveryHalfHour ? TimeSpan.FromMinutes(30) : Never;
 
@@ -144,7 +147,10 @@ public sealed class McpHealthStore : WidgetStore
         if (used.Count == 0) return new("", "no tools added", Art: icon);
         var up = used.Count(s => s.State == ServerState.Connected);
         var bad = used.Where(s => s.Problem).ToList();
-        return new($"{up}/{used.Count}", bad.Count == 1 ? $"{Words.Cut(bad[0].Name, 12)}: {bad[0].Word}" : bad.Count > 1 ? $"{bad.Count} need a look" : up < used.Count ? "some not checked" : "tools connected",
+        // Checks can be far apart, so an old answer says so, like the detailed look.
+        var age = Checked is { } c ? DateText.Short(c, now) : "now";
+        if (Problem != null) return new($"{up}/{used.Count}", Problem.ToLowerInvariant() + (age == "now" ? "" : $", {age} old"), Art: new Art.Ring((double)up / used.Count), Alert: true);
+        return new($"{up}/{used.Count}", bad.Count == 1 ? $"{Words.Cut(bad[0].Name, 12)}: {bad[0].Word}" : bad.Count > 1 ? $"{bad.Count} need a look" : up < used.Count ? "some not checked" : now - Checked >= TimeSpan.FromHours(1) ? $"connected {age} ago" : "tools connected",
             Art: new Art.Ring((double)up / used.Count), Alert: bad.Count > 0);
     }
 }

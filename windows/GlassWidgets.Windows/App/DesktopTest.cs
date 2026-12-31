@@ -74,8 +74,9 @@ internal static class DesktopTest
             Check(Covered(), "they stay behind it when the wallpaper is clicked; " + Seen());
             shot("2-wallpaper-clicked.png");
 
+            var pressed = Stopwatch.StartNew();
             ShowDesktop();
-            Check(await Until(AllSeen), "Win+D shows them; " + Seen());
+            Check(await Until(AllSeen), $"Win+D shows them after {pressed.ElapsedMilliseconds} ms; " + Seen());
             await Task.Delay(3000);
             Check(AllSeen(), "and they stay; " + Seen());
             shot("3-show-desktop.png");
@@ -139,6 +140,45 @@ internal static class DesktopTest
         Click(entry);
         Check(await Until(() => app.Dispatcher.Invoke(() => app.Windows.OfType<GlassWindow>().Any(w => w.Feature.Kind == "vitals" && w.Simple))), "an entry in it works");
         widgets = Shown();
-        Check(await Until(AllSeen), "widgets are still there at the end; " + Seen());
+        Check(await Until(AllSeen), "widgets are still there after that; " + Seen());
+
+        // Whoever was typing elsewhere goes on typing there once a widget's menu closes.
+        using var pad2 = Process.Start(new ProcessStartInfo("notepad.exe") { UseShellExecute = true });
+        IntPtr typing = IntPtr.Zero;
+        await Until(() => { pad2!.Refresh(); return (typing = pad2.MainWindowHandle) != IntPtr.Zero; }, 15);
+        if (typing == IntPtr.Zero) { problem("Notepad didn't open again, so the end wasn't tried"); return; }
+        try
+        {
+            var clock = widgets.First(w => w.Kind == "clock").Handle;
+            GetWindowRect(clock, out var c);
+            Native.SetWindowPos(typing, IntPtr.Zero, 100, 0, Math.Max(200, c.Left - 200), 400, 0);
+            Click(new() { X = 250, Y = 200 });
+            await Task.Delay(500);
+            say(Native.GetForegroundWindow() == typing ? "typing in Notepad" : "note: Notepad isn't in front");
+            Click(Middle(clock), right: true);
+            Check(await Until(MenuOpen), "the menu opens beside another program");
+            await Task.Delay(500);
+            keybd_event(0x1B, 0, 0, UIntPtr.Zero);
+            keybd_event(0x1B, 0, KeyUp, UIntPtr.Zero);
+            await Until(() => !MenuOpen(), 3);
+            say((await Until(() => Native.GetForegroundWindow() == typing, 2) ? "ok   the keyboard goes back to it" : $"note: the keyboard went to {Class(Native.GetForegroundWindow())}"));
+
+            // Explorer crashes now and then. Only where the whole machine is thrown away afterwards.
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
+            foreach (var p in Process.GetProcessesByName("explorer")) p.Kill();
+            await Task.Delay(8000);
+            if (Process.GetProcessesByName("explorer").Length == 0) { Process.Start("explorer.exe"); await Task.Delay(8000); }
+            shot("6-explorer-restarted.png");
+            say("after Explorer restarted: " + Seen());
+            var all = widgets.Select(w => { GetWindowRect(w.Handle, out var r); return r; }).ToList();
+            Native.SetWindowPos(typing, IntPtr.Zero, all.Min(r => r.Left), all.Min(r => r.Top), all.Max(r => r.Right) - all.Min(r => r.Left), all.Max(r => r.Bottom) - all.Min(r => r.Top), 0);
+            Native.SetForegroundWindow(typing);
+            var under = await Until(() => widgets.All(w => Top(Middle(w.Handle)) == typing));
+            say((under ? "ok   " : "note: not ") + "behind another window after Explorer restarted; " + Seen());
+            ShowDesktop();
+            say((await Until(AllSeen) ? "ok   " : "note: not ") + "shown by Win+D after Explorer restarted; " + Seen());
+            shot("7-explorer-show-desktop.png");
+        }
+        finally { if (IsWindow(typing)) pad2!.Kill(); }
     }
 }

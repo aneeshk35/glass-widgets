@@ -203,6 +203,7 @@ public sealed class LocalCodeGitSelfTest : SelfTest
 
         Check(LocalGit.Sure(new(0, "", "warning: in the working copy of 'a', LF will be replaced by CRLF")), "a remark about line ends is fine");
         Check(!LocalGit.Sure(new(0, "", "warning: could not open directory 'deep/': Filename too long")) && !LocalGit.Sure(null) && !LocalGit.Sure(new(128, "", "")), "a folder git couldn't open isn't clean");
+        Check(!LocalGit.Sure(new(0, new string('a', LocalGit.Most), "")) && LocalGit.Sure(new(0, "a", "")), "nor is half an answer about a huge project");
         Check(LocalGit.IsUntrusted(new(128, "", "fatal: detected dubious ownership in repository at 'C:/x'\nTo add an exception for this directory, call:\n\n\tgit config --global --add safe.directory C:/x")) && !LocalGit.IsUntrusted(new(128, "", "fatal: not a git repository")), "another account's folder");
     }
 

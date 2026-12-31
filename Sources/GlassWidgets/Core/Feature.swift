@@ -81,11 +81,16 @@ class FeatureStore: ObservableObject {
             if now, lastRefresh == .distantPast { refreshNow() }
             return
         }
-        if Date().timeIntervalSince(lastRefresh) >= interval { refreshNow() }
+        if Self.isDue(lastRefresh, every: interval) { refreshNow() }
         let t = Timer(timeInterval: interval, repeats: true) { [weak self] _ in self?.refreshNow() }
         t.tolerance = min(interval * 0.2, 10)
         RunLoop.main.add(t, forMode: .common)
         timer = t
+    }
+
+    /// A last refresh in the future means the clock was wrong then, so that one doesn't count.
+    static func isDue(_ last: Date, every interval: TimeInterval, now: Date = Date()) -> Bool {
+        !(0..<max(interval, 0)).contains(now.timeIntervalSince(last))
     }
 
     /// Refreshes soon, whatever the timer says. Safe from any thread; one that's asked for during

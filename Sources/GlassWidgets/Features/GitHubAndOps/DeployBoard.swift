@@ -105,8 +105,7 @@ final class DeployBoardStore: OpsStore {
         case .failure(let p): return .failure(p)
         case .success(let root):
             guard let found = Self.deployments(root, names: projects[team]?.names ?? [:]) else { return .failure(OpsProblem(.failed, "Vercel")) }
-            let seen = Set(found.map(\.id))
-            return .success(found + (projects[team]?.list ?? []).filter { !seen.contains($0.id) })
+            return .success(Self.joined(found, projects[team]?.list ?? []))
         }
     }
 
@@ -167,6 +166,14 @@ final class DeployBoardStore: OpsStore {
             if better { latest[id] = found }
         }
         return Array(latest.values)
+    }
+
+    /// The newest deployments, plus what's serving production for projects without one among them, or with
+    /// only cancelled ones: those don't hide the live one here either.
+    static func joined(_ newest: [Deploy], _ serving: [Deploy]) -> [Deploy] {
+        let seen = Set(newest.filter { $0.phase != .canceled }.map(\.id))
+        let older = serving.filter { !seen.contains($0.id) }, known = Set(older.map(\.id))
+        return newest.filter { !known.contains($0.id) } + older
     }
 
     static func deploy(_ d: [String: Any], id: String, name: String) -> Deploy? {

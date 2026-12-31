@@ -188,7 +188,9 @@ final class ProviderBillsStore: FeatureStore {
         guard let rows = json?["data"] as? [[String: Any]] else { return .failed(.unexpected) }
         if firstDay(now) { return .notYet }
         let mine = rows.filter { ($0["date"] as? String ?? "").hasPrefix(month(now)) }
-        return .cost(mine.compactMap { ModelsJSON.double($0["usage"]) }.reduce(0, +), note: "a day old")
+        let dollars = mine.compactMap { ModelsJSON.double($0["usage"]) }
+        guard dollars.count == mine.count else { return .failed(.unexpected) }
+        return .cost(dollars.reduce(0, +), note: "a day old")
     }
 
     private static func firstDay(_ now: Date) -> Bool { ModelsCalendar.day(now).hasSuffix("-01") }
@@ -224,7 +226,8 @@ final class ProviderBillsStore: FeatureStore {
 
     static func anthropicReport(_ json: [String: Any]?, now: Date) -> Outcome {
         guard let days = json?["data"] as? [[String: Any]] else { return .failed(.unexpected) }
-        let cents = days.flatMap { $0["results"] as? [[String: Any]] ?? [] }.compactMap { ModelsJSON.double($0["amount"]) }
+        let rows = days.flatMap { $0["results"] as? [[String: Any]] ?? [] }, cents = rows.compactMap { ModelsJSON.double($0["amount"]) }
+        guard cents.count == rows.count else { return .failed(.unexpected) }
         return days.isEmpty || (cents.isEmpty && firstDay(now)) ? .notYet : .cost(cents.reduce(0, +) / 100, note: "a day old")
     }
 

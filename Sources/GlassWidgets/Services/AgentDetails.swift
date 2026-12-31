@@ -126,7 +126,7 @@ final class AgentSessions: FeatureStore {
         return data.split(separator: 0x0A).map { Data($0) }
     }
 
-    private static func object(_ line: Data) -> [String: Any]? { (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] }
+    private static func object(_ line: Data) -> [String: Any]? { AgentLogCursor.object(line) }
 
     /// The first line of some text, cut to a length that fits a widget.
     static func firstLine(_ text: String, max: Int = 140) -> String? {

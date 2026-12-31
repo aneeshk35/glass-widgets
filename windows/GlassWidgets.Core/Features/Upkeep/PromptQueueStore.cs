@@ -310,11 +310,11 @@ public sealed class PromptQueueStore : WidgetStore
     public static Outcome OutcomeOf(int status, string output, string error)
     {
         var json = J.Parse(output);
-        var result = json.IsObject ? json : json.Items.LastOrDefault(e => e.Get("type").Str == "result");
-        var text = Words.FirstLine(result.Get("result").Str, 200);
-        var session = result.Get("session_id").Str;
+        var result = json.IsObject ? json : json.Items.LastOrDefault(e => e.Get("type").Words == "result");
+        var text = Words.FirstLine(result.Get("result").Words, 200);
+        var session = result.Get("session_id").Words;
         var refused = result.Get("permission_denials").Items.Count();
-        if (status == 0 && result.IsObject && result.Get("is_error").Bool != true && (result.Get("subtype").Str ?? "success") == "success") return new(true, text ?? "Done", refused, session);
+        if (status == 0 && result.IsObject && result.Get("is_error").Bool != true && (result.Get("subtype").Words ?? "success") == "success") return new(true, text ?? "Done", refused, session);
         var why = text ?? Words.FirstLine(error, 200) ?? (result.IsObject ? null : Words.FirstLine(output.Length > 400 ? output[..400] : output, 200));
         return new(false, why ?? (status == 0 ? "No answer came back" : "Claude Code stopped with an error"), refused, session);
     }

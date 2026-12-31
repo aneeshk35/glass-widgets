@@ -152,8 +152,11 @@ final class AISpendStore: FeatureStore {
                           })
     }
 
-    override func glance(at now: Date) -> Glance {
-        guard let s = summary else {
+    override func glance(at now: Date) -> Glance { Self.glance(summary, trouble) }
+
+    /// While the logs can't be read, the last sum isn't today's any more.
+    static func glance(_ summary: Summary?, _ trouble: Trouble) -> Glance {
+        guard trouble == .none, let s = summary else {
             return Glance(value: "", caption: trouble == .none ? "adding it up" : trouble == .nothingHere ? "no agent work here" : "couldn't read the logs", art: .symbol("dollarsign.circle"))
         }
         if s.today == 0 {
@@ -171,7 +174,7 @@ struct AISpendWidget: FeatureWidget {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             WidgetHeader("AI Spend Today", "dollarsign.circle") {
-                Text(store.summary != nil && store.trouble == .unreadable ? "Couldn't read the logs" : "Estimate, not a bill").font(G.caption).foregroundStyle(G.secondary)
+                Text(store.summary != nil && store.trouble != .none ? "Couldn't read the logs" : "Estimate, not a bill").font(G.caption).foregroundStyle(G.secondary)
                     .help("What today's Claude Code and Codex work on this Mac would cost at API prices. A subscription doesn't charge this.")
             }
             if let s = store.summary {

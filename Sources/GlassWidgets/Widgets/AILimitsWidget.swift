@@ -97,7 +97,7 @@ struct AILimitsWidget: View {
             // Every ChatGPT number comes from Codex; ChatGPT chat itself has no meter.
             let prefix = site == .chatgpt ? "Codex " : ""
             return RowInfo(fraction: used,
-                           trailing: .text(prefix + LimitText.describe(w, at: now), used >= 0.999 ? .strong : .normal))
+                           trailing: .text(prefix + LimitText.describe(w, updated: status.updated, at: now), used >= 0.999 ? .strong : .normal))
         }
 
         if case .unsupported = account { return RowInfo(fraction: nil, trailing: .text("No usage meter", .faint)) }
@@ -132,7 +132,8 @@ struct AILimitsWidget: View {
         case .codexLogs: return true
         case .browser:
             guard let b = browser.account(site, at: now), b.signedIn else { return false }
-            return true
+            // A failing check keeps the account fresh, but not its numbers.
+            return !LimitText.isOld(status.updated, at: now) || !b.problem
         case .account:
             switch account {
             case .signedIn, .checking: break

@@ -215,6 +215,11 @@ public sealed class DayCalendarSelfTest : SelfTest
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var big = IcsCalendar.Read(Bytes(many.ToString()), Now, Now.AddDays(2))!;
         Check(big.Between(Now, Now.AddDays(2), York).Count > 0 && watch.Elapsed.TotalSeconds < 15, $"a huge calendar took {watch.Elapsed.TotalSeconds:0.0} s");
+        // Without a connection the same calendar is used for a day, and asked every minute.
+        var offline = IcsCalendar.Read(File([.. Enumerable.Range(0, 40).Select(i => Event($"UID:{i}", $"DTSTART;TZID=/x/{i}/Europe/Berlin:20260106T150000", "DURATION:PT1H"))]), Now, Now.AddDays(2))!;
+        for (var i = 0; i < 1500; i++) offline.Between(Now, Now.AddDays(2), York);
+        Check(offline.Unreadable == 0 && offline.Between(Now, Now.AddDays(2), York).All(e => e.Start == new DateTime(2026, 1, 6, 14, 0, 0)), "asking again and again doesn't use up the limit for zones");
+        Equal(offline.Between(Now, Now.AddDays(2), TimeZoneInfo.Utc).Count, 40, "nor does going to another zone");
         Hostile();
     }
 

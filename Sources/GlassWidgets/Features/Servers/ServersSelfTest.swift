@@ -116,6 +116,9 @@ enum ServersSelfTest {
         /dev/md0        1000000000 930000000  70000000      93% /home dir
         @@glass end
         """
+        let now = Date(), putOff = RemoteBoxStore.Box(nextTry: now + 300)
+        expect(!RemoteBoxStore.isDue(putOff, clicked: false, now: now) && RemoteBoxStore.isDue(nil, clicked: false, now: now), "ssh: waits after a failure")
+        expect(RemoteBoxStore.isDue(putOff, clicked: true, now: now), "ssh: Try again always tries")
         let r = RemoteBoxReading(output: full)
         expect(r?.gpus.count == 2 && r?.gpuLoad == 0.5 && r?.gpus.first?.temperature == 64, "ssh: GPUs")
         expect(r?.gpuMemory?.used == 62464 && r?.gpuMemory?.total == 163840, "ssh: GPU memory")

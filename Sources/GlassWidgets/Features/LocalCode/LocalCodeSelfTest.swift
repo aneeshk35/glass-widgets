@@ -202,6 +202,20 @@ enum LocalCodeSelfTest {
         for path in ["node_modules/a/index.js", "target/debug/app", "dist/app.js", ".env"] { check(kept(path) == nil, "\(path) is made again or a copy") }
         check(kept("out/results.csv") == "own files in out" && kept("logs/train.jsonl") == "own files in logs", "results are kept")
         check(kept("node_modules/.env.local") == "has its own .env.local" && kept(".env.local") == "has its own .env.local", "keys are kept")
+        // Changes in files git was told to overlook. `git status` says nothing about them.
+        func ran(_ args: String...) -> Bool { wait { await Shell.run(git, ["-C", "\(root)/w"] + args) }??.ok == true }
+        func overlooked() -> String? { wait { await WorktreesStore.onlyHere(git, tree: "\(root)/w", main: "\(root)/main") } ?? "no answer" }
+        for (mark, file) in [("skip-worktree", "app.config"), ("assume-unchanged", "app.config"), ("skip-worktree", "\u{301}odd")] {
+            write("main/\(file)")
+            write("w/\(file)")
+            check(ran("add", file) && ran("update-index", "--\(mark)", file), "\(mark) is set")
+            check(overlooked() == nil, "\(mark): the same as in the main folder")
+            write("w/\(file)", "mine")
+            check(overlooked() == "has its own \(file)", "\(mark): a hidden change in \(file) is kept")
+            try? fm.removeItem(atPath: "\(root)/w/\(file)")
+            check(overlooked() == nil, "\(mark): a file that isn't here isn't lost")
+            check(ran("update-index", "--no-\(mark)", file), "\(mark) is cleared")
+        }
     }
 
     private static func unpushed(_ check: Check) {

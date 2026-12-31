@@ -65,7 +65,7 @@ public static class Net
 
     /// <summary>A redirect keeps to the same server when there are headers, and never leads from the web to a program on this PC.</summary>
     internal static bool MayFollow(Uri from, Uri to, bool headers) =>
-        Allowed(to) && ((to.Host == from.Host && to.Scheme == from.Scheme && to.Port == from.Port) || (!headers && to.Scheme == "https"));
+        Allowed(to) && ((to.Host == from.Host && to.Scheme == from.Scheme && to.Port == from.Port) || (!headers && to.Scheme == "https" && (from.IsLoopback || !to.IsLoopback)));
 
     private static bool Allowed(Uri u) => u.UserInfo.Length == 0 && (u.Scheme == "https" || (u.Scheme == "http" && u.Host is "127.0.0.1" or "localhost" or "[::1]"));
 
