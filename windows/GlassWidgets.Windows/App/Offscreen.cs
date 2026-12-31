@@ -117,7 +117,7 @@ internal static class Offscreen
         }
         Say($"drew {features.Count} widgets");
         var icons = new WrapPanel { Width = 900, Background = O.Page };
-        foreach (var (name, _) in Icons.Codes)
+        foreach (var name in Icons.All)
         {
             var cell = W.Stack(4, Icons.Make(name, 22), Ui.Text(name, 9, Ui.Secondary));
             cell.Width = 74; cell.Margin = new Thickness(4, 8, 4, 0);

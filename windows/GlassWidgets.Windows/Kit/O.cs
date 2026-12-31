@@ -161,6 +161,7 @@ internal static class O
     public static PasswordBox Secret(string name)
     {
         var p = new PasswordBox { Background = Control, Foreground = Ui.Primary, CaretBrush = Ui.Primary, BorderThickness = new Thickness(0), FontSize = 13, MinHeight = 30, Padding = new Thickness(6, 5, 6, 5), VerticalContentAlignment = VerticalAlignment.Center };
+        p.Template = BoxedSecret;
         AutomationProperties.SetName(p, name);
         return p;
     }
@@ -174,6 +175,14 @@ internal static class O
         </ControlTemplate>
         """);
 
+    private static readonly ControlTemplate BoxedSecret = (ControlTemplate)XamlReader.Parse("""
+        <ControlTemplate TargetType="PasswordBox" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+          <Border x:Name="box" CornerRadius="7" Background="{TemplateBinding Background}" BorderThickness="1" BorderBrush="Transparent">
+            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" Focusable="False"/></Border>
+          <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="#66FFFFFF"/></Trigger></ControlTemplate.Triggers>
+        </ControlTemplate>
+        """);
+
     // ---- Cards
 
     public static Border CardOf(UIElement content, double padding = 16) =>
@@ -183,7 +192,7 @@ internal static class O
     public static Border Pill(string text, bool? good = null)
     {
         var color = good switch { true => Good, false => Ui.Alert, _ => Ui.Secondary };
-        return new Border { Child = W.Line(6, W.Dot(color, 6), Ui.Text(text, 11.5, color, FontWeights.SemiBold)), Background = Ui.White(0.07), CornerRadius = new CornerRadius(99), Padding = new Thickness(9, 3, 10, 4), VerticalAlignment = VerticalAlignment.Center };
+        return new Capsule { Child = W.Line(6, W.Dot(color, 6), Ui.Text(text, 11.5, color, FontWeights.SemiBold)), Background = Ui.White(0.07), Padding = new Thickness(9, 3, 10, 4), VerticalAlignment = VerticalAlignment.Center };
     }
 }
 

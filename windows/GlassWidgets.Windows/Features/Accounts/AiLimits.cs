@@ -156,7 +156,7 @@ internal sealed class AiAccountsCard : IAccountCard
             parts.Add(Row(store, site, now));
         }
         parts.Add(O.Note("Your sign-ins stay on this PC, apart from your browser. Each one goes only to its own site, claude.ai, chatgpt.com, grok.com or cursor.com, and only to ask for your usage. If you use Codex on this PC, its limits are read from its own files."));
-        var card = O.CardOf(O.Stack([.. parts]));
+        var card = O.Stack([.. parts]);
         // Fresh numbers when the page is opened, not every time it's drawn again.
         card.Loaded += (_, _) => { if (DateTime.UtcNow - _looked < TimeSpan.FromMinutes(1)) return; _looked = DateTime.UtcNow; store.RefreshNow(); };
         return card;

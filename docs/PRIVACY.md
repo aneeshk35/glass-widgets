@@ -7,6 +7,8 @@ send it to.
 This page explains what the app reads, what it keeps, what leaves your Mac, and how to remove
 everything.
 
+The Windows app has its own page: [PRIVACY-WINDOWS.md](PRIVACY-WINDOWS.md).
+
 ## What it reads on your Mac
 
 Each of these only runs while a widget that needs it is showing.

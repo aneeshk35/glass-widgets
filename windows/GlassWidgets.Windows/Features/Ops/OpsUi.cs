@@ -90,7 +90,7 @@ internal static class OpsUi
     {
         var i = Icons.Make(icon, 10, alert ? Ui.Alert : Ui.Secondary);
         i.Width = 14;
-        i.TextAlignment = TextAlignment.Center;
+        if (i is TextBlock glyph) glyph.TextAlignment = TextAlignment.Center;
         return i;
     }
 

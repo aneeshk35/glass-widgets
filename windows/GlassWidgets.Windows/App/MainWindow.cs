@@ -223,7 +223,7 @@ internal sealed class WidgetsPage : StackPanel
             var title = Ui.Text(WidgetCatalog.TitleOf(group.Key), 15, null, FontWeights.SemiBold);
             title.Margin = new Thickness(0, _list.Children.Count > 0 ? 14 : 0, 0, 10);
             _list.Children.Add(title);
-            var wrap = new WrapPanel();
+            var wrap = new CardGrid();
             foreach (var f in group)
             {
                 if (!_cards.TryGetValue(f.Kind, out var card)) _cards[f.Kind] = card = new Card(_m, f);
@@ -235,9 +235,44 @@ internal sealed class WidgetsPage : StackPanel
         if (!any) _list.Children.Add(O.Text(_filter == "on" && _search.Length == 0 ? "No widgets are on yet." : $"No widget matches “{_search}”."));
     }
 
+    /// <summary>As many cards side by side as fit, sharing the whole width. Cards in a row are equally tall.</summary>
+    private sealed class CardGrid : Panel
+    {
+        private const double Least = 240, Gap = 14;
+
+        private static (int Across, double Width) Fit(double width)
+        {
+            if (!double.IsFinite(width)) return (3, Least);
+            var n = Math.Max(1, (int)((width + Gap) / (Least + Gap)));
+            return (n, Math.Max(0, (width - Gap * (n - 1)) / n));
+        }
+
+        private IEnumerable<(UIElement[] Cards, double Height)> Rows(int across) =>
+            InternalChildren.Cast<UIElement>().Chunk(across).Select(r => (r, r.Max(c => c.DesiredSize.Height)));
+
+        protected override Size MeasureOverride(Size available)
+        {
+            var (n, w) = Fit(available.Width);
+            foreach (UIElement c in InternalChildren) c.Measure(new Size(w, double.PositiveInfinity));
+            return new Size(n * w + Gap * (n - 1), Rows(n).Sum(r => r.Height + Gap));
+        }
+
+        protected override Size ArrangeOverride(Size final)
+        {
+            var (n, w) = Fit(final.Width);
+            var y = 0.0;
+            foreach (var (cards, height) in Rows(n))
+            {
+                for (var i = 0; i < cards.Length; i++) cards[i].Arrange(new Rect(i * (w + Gap), y, w, height));
+                y += height + Gap;
+            }
+            return final;
+        }
+    }
+
     private sealed class Card : Border
     {
-        private const double Wide = 252, Scale = 0.62;
+        private const double Scale = 0.62;
         private readonly WidgetManager _m;
         private readonly Feature _f;
         private readonly Border _preview = new() { Height = 138, CornerRadius = new CornerRadius(13, 13, 0, 0), ClipToBounds = true, Background = Offscreen.Backdrop };
@@ -247,8 +282,6 @@ internal sealed class WidgetsPage : StackPanel
         public Card(WidgetManager m, Feature f)
         {
             (_m, _f) = (m, f);
-            Width = Wide;
-            Margin = new Thickness(0, 0, 14, 14);
             Background = O.Card;
             BorderThickness = new Thickness(1);
             CornerRadius = new CornerRadius(14);
@@ -265,11 +298,11 @@ internal sealed class WidgetsPage : StackPanel
 
         private Border Badge(Need n)
         {
-            var ready = n.NeededKey is { } k ? Secrets.Has(k) : n.NeededTool is { } t && !AppPaths.IsTemporary && Shell.Which(t.Id) != null;
-            var words = Ui.Text(ready ? $"{n.NeededKey?.Title ?? n.NeededTool?.Title} is ready" : n.Title, 10.5, ready ? O.Good : Ui.Secondary, FontWeights.SemiBold);
+            var ready = n.Id == "school" ? ((Features.School.SchoolWorkStore)_f.Shared).Connection != null : n.NeededKey is { } k ? Secrets.Has(k) : n.NeededTool is { } t && !AppPaths.IsTemporary && Shell.Which(t.Id) != null;
+            var words = Ui.Text(ready ? $"{n.NeededKey?.Title ?? n.NeededTool?.Title ?? "Your school"} is ready" : n.Title, 10.5, ready ? O.Good : Ui.Secondary, FontWeights.SemiBold);
             Action? go = ready ? null : n.NeededTool is { } tool ? () => OpenIn.Url(tool.Website) : n.NeededKey != null || n.Id is "signIn" or "school" ? () => App.ShowMain("accounts")
                 : n.Id == "paired" ? App.ShowDevices : _f.Options != null ? () => OptionsWindow.Show(_f) : null;
-            return new Border { Child = go == null ? words : W.Flat(words, go, n.Title), Background = Ui.White(0.07), CornerRadius = new CornerRadius(99), Padding = new Thickness(8, 2, 8, 3), Margin = new Thickness(0, 0, 5, 4) };
+            return new Capsule { Child = go == null ? words : W.Flat(words, go, n.Title), Background = Ui.White(0.07), Padding = new Thickness(8, 2, 8, 3), Margin = new Thickness(0, 0, 5, 4) };
         }
 
         public void Update()

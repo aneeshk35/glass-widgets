@@ -236,6 +236,8 @@ What's different from the Mac:
 - **Weather** goes by the city you choose.
 - The glass fades out but doesn't blur what's behind it.
 
+What it reads, keeps and contacts is in [docs/PRIVACY-WINDOWS.md](docs/PRIVACY-WINDOWS.md).
+
 | Project | What it is |
 | --- | --- |
 | `GlassWidgets.Windows` | The app: windows, views and everything that talks to Windows |

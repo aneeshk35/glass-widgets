@@ -80,14 +80,14 @@ internal static class Ui
     public static Border Pill(string text, Action onClick, bool primary = true, double size = 12)
     {
         var label = Text(text, size, primary ? Brushes.Black : Primary, FontWeights.SemiBold);
-        var pill = new Border
+        var pill = new Capsule
         {
             Child = label,
             Background = primary ? White(0.9) : Chip,
-            CornerRadius = new CornerRadius(99),
             Padding = new Thickness(12, 4, 12, 5),
             Cursor = Cursors.Hand,
             HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Center,
         };
         OnClick(pill, onClick);
         return pill;
@@ -180,4 +180,14 @@ internal sealed class StatRow : Grid
 internal static class NumberFormat
 {
     public static string Gb(double bytes) => (bytes / 1073741824).ToString("0.0", CultureInfo.InvariantCulture) + "G";
+}
+
+/// <summary>A border with fully round ends. A corner radius that's simply too big turns into an oval in WPF.</summary>
+internal sealed class Capsule : Border
+{
+    protected override void OnRenderSizeChanged(SizeChangedInfo info)
+    {
+        base.OnRenderSizeChanged(info);
+        CornerRadius = new CornerRadius(Math.Min(info.NewSize.Width, info.NewSize.Height) / 2);
+    }
 }

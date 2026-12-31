@@ -14,7 +14,7 @@ internal sealed class LocalCodeWindowsSelfTest : SelfTest
 {
     public override Task Run()
     {
-        Check(ActionButtons.Icons.All(Icons.Codes.ContainsKey), "every icon offered for buttons exists");
+        Check(ActionButtons.Icons.All(Icons.All.Contains), "every icon offered for buttons exists");
 
         using var me = Process.GetCurrentProcess();
         var all = Programs.Snapshot();

@@ -423,7 +423,7 @@ internal sealed class ClipboardWidget(LinkStore store) : LinkView(store)
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         row.Children.Add(new System.Windows.Shapes.Ellipse { Width = 5, Height = 5, Fill = online ? Ui.Primary : Ui.Tertiary, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center });
         row.Children.Add(Ui.Text(name, 10.5, online ? Ui.Primary : Ui.Secondary));
-        return new Border { Child = row, Background = Ui.Chip, CornerRadius = new CornerRadius(99), Padding = new Thickness(8, 2, 8, 3), Margin = new Thickness(6, 0, 0, 0), MaxWidth = 150 };
+        return new Capsule { Child = row, Background = Ui.Chip, Padding = new Thickness(8, 2, 8, 3), Margin = new Thickness(6, 0, 0, 0), MaxWidth = 150 };
     }
 }
 

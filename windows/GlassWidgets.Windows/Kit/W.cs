@@ -129,9 +129,7 @@ internal static class W
         bool strong = true, Action? onClick = null, string? tip = null, params UIElement?[] trailing)
     {
         // The title keeps its room and the detail gives way first.
-        var text = new Grid { VerticalAlignment = VerticalAlignment.Center };
-        text.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        text.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var text = new Lead { VerticalAlignment = VerticalAlignment.Center };
         var name = strong ? Strong(title) : Body(title);
         name.VerticalAlignment = VerticalAlignment.Center;
         text.Children.Add(name);
@@ -140,10 +138,8 @@ internal static class W
             var d = Quiet(detail);
             d.VerticalAlignment = VerticalAlignment.Center;
             d.Margin = new Thickness(7, 1, 0, 0);
-            Grid.SetColumn(d, 1);
             text.Children.Add(d);
         }
-        text.SizeChanged += (_, e) => name.MaxWidth = Math.Max(20, e.NewSize.Width);
         var left = new DockPanel();
         if (mark != null)
         {
@@ -162,6 +158,34 @@ internal static class W
         row.Height = 20;
         if (tip != null) row.ToolTip = tip;
         return row;
+    }
+
+    /// <summary>Texts side by side that never ask for more than there is, so a long one ends in dots instead of being cut.</summary>
+    private sealed class Lead : Panel
+    {
+        protected override Size MeasureOverride(Size available)
+        {
+            double x = 0, tall = 0;
+            foreach (UIElement c in InternalChildren)
+            {
+                c.Measure(new Size(Math.Max(0, available.Width - x), available.Height));
+                x += c.DesiredSize.Width;
+                tall = Math.Max(tall, c.DesiredSize.Height);
+            }
+            return new Size(Math.Min(x, available.Width), tall);
+        }
+
+        protected override Size ArrangeOverride(Size final)
+        {
+            var x = 0.0;
+            foreach (UIElement c in InternalChildren)
+            {
+                var w = Math.Min(c.DesiredSize.Width, Math.Max(0, final.Width - x));
+                c.Arrange(new Rect(x, 0, w, final.Height));
+                x += w;
+            }
+            return final;
+        }
     }
 
     public static Ellipse Dot(Brush color, double size = 6) => new() { Width = size, Height = size, Fill = color, VerticalAlignment = VerticalAlignment.Center };
