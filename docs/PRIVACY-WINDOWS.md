@@ -55,6 +55,11 @@ out. If you don't answer, or the app is off, Claude Code asks as usual.
 - Commands you type into My Command, Action Buttons, Focus Session or On Air run in PowerShell with your
   own rights.
 
+## BlockDeck
+
+The BlockDeck widget reads `%LOCALAPPDATA%\BlockDeck\status.json` and the small pictures of your looks, and runs
+BlockDeck on this PC when you press a button. It contacts nothing. **Get BlockDeck** opens GitHub in your browser.
+
 ## Keys you paste
 
 Keys on the Accounts page are encrypted for your Windows account (DPAPI), kept in

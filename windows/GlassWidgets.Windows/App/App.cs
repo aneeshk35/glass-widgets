@@ -19,10 +19,10 @@ internal static class Program
         // Checks and drawings on made-up data, in a folder of their own. None of them needs the running copy to quit.
         if (args.Length > 0 && Offscreen.Handles(args)) return Offscreen.Run(args);
 
-        // One copy per user: a second launch asks the first one to show its window.
+        // One copy per user: a second launch asks the first one to show its window, unless it was meant to be quiet.
         using var mutex = new Mutex(true, @"Local\GlassWidgets.SingleInstance", out var first);
         using var wake = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\GlassWidgets.ShowWindow");
-        if (!first) { wake.Set(); return 0; }
+        if (!first) { if (!args.Contains("--quiet")) wake.Set(); return 0; }
         // Before anything reads the data folder; inside the mutex so two launches can't race the move.
         AppSettings.MigrateFromRoaming();
         var app = new App { Quiet = args.Contains("--quiet") };

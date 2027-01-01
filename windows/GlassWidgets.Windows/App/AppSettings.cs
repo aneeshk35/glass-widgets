@@ -25,6 +25,8 @@ internal sealed class AppSettings
     /// <summary>The app window has been shown once.</summary>
     public bool Welcomed { get; set; }
     public int Version { get; set; }
+    /// <summary>What another version, or the other of Glass Widgets and BlockDeck, keeps in the same file. Written back as it was.</summary>
+    [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, JsonElement>? Others { get; set; }
 
     public bool IsSimple(string kind) => LookOverrides.TryGetValue(kind, out var simple) ? simple : SimpleLook;
 

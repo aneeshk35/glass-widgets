@@ -31,7 +31,7 @@ internal static class Icons
         ["bolt"] = '\uE945', ["info"] = '\uE946', ["chip"] = '\uE950', ["health"] = '\uE95E', ["network"] = '\uE968', ["mouse"] = '\uE962', ["chart"] = '\uE9D2',
         ["pulse"] = '\uE9D9', ["shield"] = '\uEA18', ["puzzle"] = '\uEA86', ["bell"] = '\uEA8F', ["robot"] = '\uE99A', ["bug"] = '\uEBE8', ["gauge"] = '\uEC4A',
         ["tools"] = '\uEC7A', ["disk"] = '\uEDA2', ["server"] = '\uE977', ["checklist"] = '\uE9D5', ["eyedropper"] = '\uEF3C', ["branch"] = '\uE8AB', ["rocket"] = '\uE724',
-        ["database"] = '\uE964', ["signedOut"] = '\uE8F8', ["cloudy"] = '\uE753', ["dot"] = '\uE915', ["circle"] = '\uEA3A',
+        ["database"] = '\uE964', ["signedOut"] = '\uE8F8', ["cloudy"] = '\uE753', ["layers"] = '\uE81E', ["shuffle"] = '\uE8B1', ["hide"] = '\uED1A', ["dot"] = '\uE915', ["circle"] = '\uEA3A',
     };
 
     /// <summary>Drawn on a 16 by 16 square, with lines as thin as the font's.</summary>
@@ -70,7 +70,7 @@ internal static class Icons
         "modelBoard" => "star", "tokenCounter" => "calculator", "localModels" => "database", "llmPulse" => "pulse", "nextMeeting" => "video", "focusSession" => "bell",
         "multiTimer" => "stopwatch", "timeZones" => "globe", "clock" => "clock", "screenshots" => "picture", "clipHistory" => "paste", "colorPicker" => "eyedropper",
         "audioSwitcher" => "speaker", "onAir" => "mic", "weather" => "cloudy", "cloudContext" => "cloud", "remoteBox" => "server", "connection" => "wifi",
-        "diskRescue" => "disk", "schoolWork" => "school", _ => "apps",
+        "diskRescue" => "disk", "schoolWork" => "school", "blockDeck" => "layers", _ => "apps",
     };
 
     public static FrameworkElement Make(string name, double size = 12, Brush? color = null) => Drawn.TryGetValue(name, out var shape) ? new Viewbox
