@@ -1,6 +1,6 @@
 # Glass Widgets
 
-Desktop widgets in dark glass that fades into your wallpaper, centred on AI agents, code and everyday things people check. 63 on macOS (native Swift) and 61 on Windows (C# and WPF), each with a small app window for choosing widgets and an icon in the menu bar or tray for quick changes.
+Desktop widgets in dark glass that fades into your wallpaper, centred on AI agents, code and everyday things people check. 63 on macOS (native Swift) and 62 on Windows (C# and WPF), each with a small app window for choosing widgets and an icon in the menu bar or tray for quick changes.
 
 This page describes the Mac app first. **[Windows is further down](#windows)**, with what's different there.
 
@@ -229,6 +229,7 @@ It isn't signed, so SmartScreen warns the first time: **More info → Run anyway
 What's different from the Mac:
 
 - **Not there:** Fan (Windows has no way to read it without a driver) and Reminders.
+- **Only there:** BlockDeck, which shows the wallpaper that's on in [BlockDeck](https://github.com/aneeshk35/block-deck), a separate app for Windows 10 and 11, with buttons for the next one, rain, and hiding every window. How it works, and how to use BlockDeck from your own scripts: [docs/blockdeck.md](docs/blockdeck.md).
 - **AI limits and Schoolwork ask you to sign in once**, in a sign-in window of the app. On Windows, Chrome and Edge lock their sign-ins to themselves, and the app doesn't try to get around that. The window keeps its own cookies, apart from your browser's, and **Sign out** deletes them.
 - **AI activity counts Claude Code and Codex only**, from their logs. It doesn't look at browser tabs or desktop apps.
 - **Tasks** shows Claude Code and Codex sessions and browser downloads, not terminal commands.

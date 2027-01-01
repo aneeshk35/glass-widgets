@@ -93,6 +93,7 @@ public static class WidgetCatalog
         new("connection", "Connection Check", "Whether your internet is really OK", Category.ThisPc, false),
         new("diskRescue", "Disk Space Rescue", "Free space, and big folders you can rebuild", Category.ThisPc, true),
         new("schoolWork", "Schoolwork", "What's due, what's missing and your grades, from Home Access Center and Google Classroom", Category.School, true, Need.School),
+        new("blockDeck", "BlockDeck", "The wallpaper that's on in BlockDeck, with next, rain and Hide all", Category.Everyday, true),
     ];
 
     private static readonly Dictionary<string, WidgetSpec> ById = All.ToDictionary(s => s.Id);
