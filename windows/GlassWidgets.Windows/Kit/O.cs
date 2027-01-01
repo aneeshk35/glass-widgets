@@ -112,10 +112,19 @@ internal static class O
 
     public static CheckBox Switch(bool on, Action<bool> set, string name)
     {
-        var c = new CheckBox { IsChecked = on, Style = (Style)Theme["Switch"], VerticalAlignment = VerticalAlignment.Center };
+        var c = new SwitchBox(set) { IsChecked = on, Style = (Style)Theme["Switch"], VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(c, name);
-        c.Click += (_, _) => set(c.IsChecked == true);
         return c;
+    }
+
+    /// <summary>Tells when the person flips it. A screen reader's Toggle never raises Click, but it comes through OnToggle like the mouse and the space bar do; setting IsChecked from code doesn't.</summary>
+    private sealed class SwitchBox(Action<bool> set) : CheckBox
+    {
+        protected override void OnToggle()
+        {
+            base.OnToggle();
+            set(IsChecked == true);
+        }
     }
 
     /// <summary>A switch with its words on the left.</summary>
