@@ -73,23 +73,29 @@ internal sealed class GlassWindow : Window
 
     // ---- Under everything else
 
-    /// <summary>While the desktop itself is in front (Win+D), widgets have to sit on top of it or they'd vanish behind it.</summary>
+    /// <summary>
+    /// While the desktop itself is in front (Win+D), widgets have to sit on top of it or they'd vanish behind it.
+    /// Set again and again, and only acts when something has to change.
+    /// </summary>
     public bool OverDesktop
     {
         get => _overDesktop;
         set
         {
-            if (_overDesktop == value || Handle == IntPtr.Zero) return;
+            if (Handle == IntPtr.Zero || (_overDesktop == value && IsOnTop == value)) return;
             _overDesktop = value;
-            const uint keep = Native.SWP_NOSIZE | Native.SWP_NOMOVE | Native.SWP_NOACTIVATE;
-            if (value) Native.SetWindowPos(Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, keep);
-            else
+            void Put(IntPtr where) => Native.SetWindowPos(Handle, where, 0, 0, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOMOVE | Native.SWP_NOACTIVATE);
+            if (value)
             {
-                Native.SetWindowPos(Handle, Native.HWND_NOTOPMOST, 0, 0, 0, 0, keep);
-                Native.SetWindowPos(Handle, Native.HWND_BOTTOM, 0, 0, 0, 0, keep);
+                Put(Native.HWND_TOPMOST);
+                // After its menu was open, Windows can say yes and leave the widget where it is, however often it's asked.
+                // Taking it off the top first, where it isn't, gets it there.
+                if (!IsOnTop) { Put(Native.HWND_NOTOPMOST); Put(Native.HWND_TOPMOST); }
             }
+            else { Put(Native.HWND_NOTOPMOST); Put(Native.HWND_BOTTOM); }
         }
     }
+    private bool IsOnTop => (Native.GetWindowLongPtr(Handle, Native.GWL_EXSTYLE).ToInt64() & Native.WS_EX_TOPMOST) != 0;
     private bool _overDesktop;
 
     private void PinToDesktop()

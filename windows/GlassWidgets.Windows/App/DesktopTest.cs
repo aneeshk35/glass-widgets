@@ -161,23 +161,31 @@ internal static class DesktopTest
             keybd_event(0x1B, 0, 0, UIntPtr.Zero);
             keybd_event(0x1B, 0, KeyUp, UIntPtr.Zero);
             await Until(() => !MenuOpen(), 3);
-            say((await Until(() => Native.GetForegroundWindow() == typing, 2) ? "ok   the keyboard goes back to it" : $"note: the keyboard went to {Class(Native.GetForegroundWindow())}"));
+            var back = await Until(() => Native.GetForegroundWindow() == typing, 2);
+            Check(back, "the keyboard goes back to it" + (back ? "" : $", not to {Class(Native.GetForegroundWindow())}"));
+
+            async Task OverAndUnder(string when)
+            {
+                var all = widgets.Select(w => { GetWindowRect(w.Handle, out var r); return r; }).ToList();
+                Native.SetWindowPos(typing, IntPtr.Zero, all.Min(r => r.Left), all.Min(r => r.Top), all.Max(r => r.Right) - all.Min(r => r.Left), all.Max(r => r.Bottom) - all.Min(r => r.Top), 0);
+                Native.SetForegroundWindow(typing);
+                bool Under() => widgets.All(w => Top(Middle(w.Handle)) == typing);
+                Check(await Until(Under), $"behind another window {when}; " + Seen());
+                ShowDesktop();
+                Check(await Until(AllSeen), $"shown by Win+D {when}; " + Seen());
+                shot($"6-win-d-{when.Replace(' ', '-')}.png");
+                ShowDesktop();
+                Check(await Until(Under), $"behind it again {when}; " + Seen());
+            }
+            // The widget whose menu was open last once stayed hidden.
+            await OverAndUnder("after a menu");
 
             // Explorer crashes now and then. Only where the whole machine is thrown away afterwards.
             if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
             foreach (var p in Process.GetProcessesByName("explorer")) p.Kill();
             await Task.Delay(8000);
             if (Process.GetProcessesByName("explorer").Length == 0) { Process.Start("explorer.exe"); await Task.Delay(8000); }
-            shot("6-explorer-restarted.png");
-            say("after Explorer restarted: " + Seen());
-            var all = widgets.Select(w => { GetWindowRect(w.Handle, out var r); return r; }).ToList();
-            Native.SetWindowPos(typing, IntPtr.Zero, all.Min(r => r.Left), all.Min(r => r.Top), all.Max(r => r.Right) - all.Min(r => r.Left), all.Max(r => r.Bottom) - all.Min(r => r.Top), 0);
-            Native.SetForegroundWindow(typing);
-            var under = await Until(() => widgets.All(w => Top(Middle(w.Handle)) == typing));
-            say((under ? "ok   " : "note: not ") + "behind another window after Explorer restarted; " + Seen());
-            ShowDesktop();
-            say((await Until(AllSeen) ? "ok   " : "note: not ") + "shown by Win+D after Explorer restarted; " + Seen());
-            shot("7-explorer-show-desktop.png");
+            await OverAndUnder("after Explorer restarted");
         }
         finally { if (IsWindow(typing)) pad2!.Kill(); }
     }
